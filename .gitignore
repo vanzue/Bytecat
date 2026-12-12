@@ -1,0 +1,11 @@
+/build/
+/obj/
+/dist/
+/.vs/
+*.user
+*.suo
+*.log
+*.pfx
+*.key
+.env
+.env.*

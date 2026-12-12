@@ -1,0 +1,161 @@
+﻿#pragma once
+#include <algorithm>
+#include <array>
+#include <string>
+#include <vector>
+#include <shellscalingapi.h>
+
+struct Placement {
+    static constexpr UINT recheck=WM_APP+6;
+    int rows=4;
+    int gpuMisses=0, vramMisses=0;
+    int designHeight() const {return 80+56*rows;}
+    bool updateRows(bool gpu,bool vram,bool initial=false){
+        // Allow a driver restart without moving the widget on every missed sample.
+        auto visible=[&](bool valid,int& misses){
+            misses=valid?0:initial?15:std::min(15,misses+1);
+            return misses<15;
+        };
+        bool showGpu=visible(gpu,gpuMisses);
+        bool showVram=visible(vram,vramMisses);
+        int previous=rows;
+        rows=showGpu?(showVram?4:3):2;
+        return rows!=previous;
+    }
+    static constexpr int sizes[]={5,6,7,8,10,12}; // eighths of the design size
+    static constexpr int margins[]={0,8,16,24,32};
+    static constexpr int levels[]={65,82,92,100};
+    int companion=0, corner=1, scale=6, margin=16, opacity=82;
+    bool pinned=true, pass=true, follow=true, typing=true;
+    std::wstring device; // Empty follows the primary display.
+
+    struct Display { std::wstring name; RECT work; UINT dpi; bool primary; };
+    static BOOL CALLBACK collect(HMONITOR monitor,HDC,LPRECT,LPARAM context){
+        MONITORINFOEXW mi{};
+        mi.cbSize=sizeof(mi);
+        if(GetMonitorInfoW(monitor,&mi)){
+            UINT x=96,y=96;
+            if(FAILED(GetDpiForMonitor(monitor,MDT_EFFECTIVE_DPI,&x,&y)))x=GetDpiForSystem();
+            reinterpret_cast<std::vector<Display>*>(context)->push_back(
+                {mi.szDevice,mi.rcWork,x,(mi.dwFlags&MONITORINFOF_PRIMARY)!=0});
+        }
+        return TRUE;
+    }
+    static std::vector<Display> displays(){
+        std::vector<Display> list;
+        EnumDisplayMonitors(nullptr,nullptr,collect,reinterpret_cast<LPARAM>(&list));
+        if(list.empty()){
+            RECT work{};
+            SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);
+            list.push_back({L"",work,GetDpiForSystem(),true});
+        }
+        return list;
+    }
+    RECT bounds(RECT work,UINT dpi) const {
+        const LONG width=work.right-work.left,height=work.bottom-work.top;
+        const int factor=int(dpi)*scale;
+        LONG w=MulDiv(320,factor,96*8),h=MulDiv(designHeight(),factor,96*8);
+        if(w>width || h>height){
+            double fit=std::min(double(width)/w,double(height)/h);
+            w=std::max(1L,LONG(w*fit)); h=std::max(1L,LONG(h*fit));
+        }
+        const LONG pad=MulDiv(margin,dpi,96);
+        const LONG dx=std::min(pad,(width-w)/2),dy=std::min(pad,(height-h)/2);
+        LONG x=(corner&1)?work.right-dx-w:work.left+dx;
+        LONG y=(corner&2)?work.bottom-dy-h:work.top+dy;
+        return {x,y,x+w,y+h};
+    }
+    RECT current() const {
+        auto list=displays();
+        auto selected=&list.front();
+        for(auto& d:list){
+            if(d.primary)selected=&d;
+            if(!device.empty() && d.name==device){selected=&d;break;}
+        }
+        return bounds(selected->work,selected->dpi);
+    }
+    void load(const std::wstring& path){
+        if(path.empty())return;
+        auto read=[&](const wchar_t* key,int def){
+            return int(GetPrivateProfileIntW(L"Window",key,def,path.c_str()));
+        };
+        auto valid=[](int v,const auto& options,int def){
+            for(auto opt:options)if(opt==v)return v;
+            return def;
+        };
+        companion=valid(read(L"Companion",0),std::array{0,1,2,3},0);
+        corner=valid(read(L"Corner",1),std::array{0,1,2,3},1);
+        scale=valid(read(L"ScaleEighths",6),sizes,6);
+        margin=valid(read(L"Margin",16),margins,16);
+        opacity=valid(read(L"Opacity",82),levels,82);
+        follow=read(L"FollowMouse",1)!=0;
+        typing=read(L"Typing",1)!=0;
+        pinned=read(L"Pinned",1)!=0;
+        pass=read(L"ClickThrough",1)!=0;
+        wchar_t name[CCHDEVICENAME]{};
+        GetPrivateProfileStringW(L"Window",L"Display",L"",name,CCHDEVICENAME,path.c_str());
+        device=name;
+    }
+    void save(const std::wstring& path) const {
+        if(path.empty())return;
+        auto write=[&](const wchar_t* key,int v){
+            WritePrivateProfileStringW(L"Window",key,std::to_wstring(v).c_str(),path.c_str());
+        };
+        write(L"FollowMouse",follow);write(L"Typing",typing);
+        write(L"Companion",companion);
+        write(L"Corner",corner);write(L"ScaleEighths",scale);write(L"Margin",margin);
+        write(L"Opacity",opacity);write(L"Pinned",pinned);write(L"ClickThrough",pass);
+        WritePrivateProfileStringW(L"Window",L"Display",device.c_str(),path.c_str());
+    }
+
+    void options(HMENU root,const std::vector<Display>& list) const {
+        auto submenu=[&](const wchar_t* title){
+            HMENU m=CreatePopupMenu();
+            if(m)AppendMenuW(root,MF_POPUP,reinterpret_cast<UINT_PTR>(m),title);
+            return m;
+        };
+        auto item=[](HMENU m,int id,const wchar_t* label,bool active){
+            if(m)AppendMenuW(m,active?MF_CHECKED:MF_STRING,id,label);
+        };
+        auto m=submenu(L"Position");
+        constexpr const wchar_t* names[]={L"Top Left",L"Top Right",L"Bottom Left",L"Bottom Right"};
+        for(int i=0;i<4;i++)item(m,400+i,names[i],corner==i);
+        m=submenu(L"Display");
+        item(m,500,L"Follow Primary Display",device.empty());
+        bool found=device.empty();
+        int id=501;
+        for(auto& d:list){
+            auto label=d.name+L"   "+std::to_wstring(MulDiv(100,d.dpi,96))+L"%";
+            if(d.primary)label+=L"  (Primary)";
+            item(m,id++,label.c_str(),device==d.name);
+            found|=device==d.name;
+        }
+        if(!found && m)AppendMenuW(m,MF_GRAYED,0,L"Display disconnected. Using primary display.");
+        m=submenu(L"Widget Size");
+        constexpr const wchar_t* labels[]={L"XS    62.5%",L"S      75%",L"M     87.5%",L"L      100%",L"XL    125%",L"XXL  150%"};
+        for(int i=0;i<6;i++)item(m,410+i,labels[i],scale==sizes[i]);
+        m=submenu(L"Screen Margin");
+        for(int i=0;i<5;i++)item(m,420+i,(std::to_wstring(margins[i])+L" DIP").c_str(),margin==margins[i]);
+    }
+    bool change(int id,const std::vector<Display>& list){
+        if(id==2)pinned=!pinned;
+        else if(id>=450 && id<=453)companion=id-450;
+        else if(id==454)follow=!follow;
+        else if(id==455)typing=!typing;
+        else if(id==6)pass=!pass;
+        else if(id==7)*this=Placement{};
+        else if(id>=400 && id<404)corner=id-400;
+        else if(id>=410 && id<416)scale=sizes[id-410];
+        else if(id>=420 && id<425)margin=margins[id-420];
+        else if(id==500)device.clear();
+        else if(id>=501 && size_t(id-501)<list.size())device=list[id-501].name;
+        else if(id==3){device.clear();corner=1;}
+        else if(id==165 || id==182 || id==192 || id==200)opacity=id-100;
+        else return false;
+        return true;
+    }
+};
+
+
+
+

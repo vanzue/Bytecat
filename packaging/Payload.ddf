@@ -1,0 +1,14 @@
+.OPTION EXPLICIT
+.Set CabinetNameTemplate=Bytecat.cab
+.Set DiskDirectoryTemplate=obj\package
+.Set RptFileName=obj\package\cab.rpt
+.Set InfFileName=obj\package\cab.inf
+.Set Cabinet=on
+.Set Compress=on
+.Set CompressionType=MSZIP
+.Set MaxDiskSize=0
+.Set MaxCabinetSize=0
+build\Bytecat-0.14.1.exe BytecatExe
+build\CPU.pixel CpuArt
+build\RAM.pixel RamArt
+build\GPU.pixel GpuArt
