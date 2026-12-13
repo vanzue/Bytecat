@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "Interaction.h"
+#include "ReactionArt.h"
 #include <algorithm>
 #include <array>
 
@@ -10,6 +11,13 @@ struct Companion {
     struct Pose { Mood mood; Sky sky; unsigned beat; bool blink; bool twitch; };
     static constexpr unsigned sceneMs=2000, previewMs=Count*sceneMs;
     Interaction activity;
+    Reactions::Kind previewKind=Reactions::None;
+    unsigned demoDuration()const{
+        return previewKind==Reactions::None?previewMs:Reactions::scenes[previewKind].duration;
+    }
+    Reactions::Frame reaction(ULONGLONG now)const{
+        return demo?Reactions::frame(previewKind,now-demo):activity.reactions.pose(now);
+    }
     Mood mood=Alert;
     Sky sky=Day;
     unsigned busy=0,high=0,easy=0,quiet=0,look=0,memory=0;
@@ -46,18 +54,22 @@ struct Companion {
     void sample(HWND w, const auto& data,int mode){
         SYSTEMTIME local{};GetLocalTime(&local);
         LASTINPUTINFO info{sizeof(info),0};
-        DWORD idle=GetLastInputInfo(&info)?GetTickCount()-info.dwTime:0;
+        bool hasIdle=GetLastInputInfo(&info)!=FALSE;
+        DWORD idle=hasIdle?GetTickCount()-info.dwTime:0;
         auto now=GetTickCount64();
         if(!started){started=true; mood=Welcome;until=now+2000;}
         observe(now,local.wHour,idle,data.history[0].back(),data.history[2].back(),
                 data.history[1].back(),data.history[3].back());
         // Schedule only the end of brief gestures; the existing one-second tick starts them.
         if(!IsWindowVisible(w) || mode>=2 || demo)return;
+        if(hasIdle)activity.reactions.sample(now,local.wHour,idle);
+        activity.refresh(w,now);
+        if(reaction(now).kind!=Reactions::None)return;
         if(now+1000>=blinkAt && now<blinkAt){blinkAt=now;SetTimer(w,7,145,nullptr);}
         if(now+1000>=twitchAt && now<twitchAt){twitchAt=now;SetTimer(w,8,255,nullptr);}
     }
     Pose pose(ULONGLONG now) const {
-        if(demo && now>=demo && now-demo<previewMs){
+        if(demo && previewKind==Reactions::None && now>=demo && now-demo<previewMs){
             unsigned t=unsigned(now-demo),step=t/sceneMs,ms=t%sceneMs;
             constexpr Sky sceneSky[]={Dawn,Day,Day,Sunset,Sunset,Night,Night,Dawn};
             return {Mood(step),sceneSky[step],ms/400,ms>=1300 && ms<1450,ms>=400 && ms<700};
@@ -66,12 +78,14 @@ struct Companion {
                 now>=twitchAt && now<twitchAt+250};
     }
     // Co-ordinates in a 46 x 17 pixel header. The cat occupies the right 27 columns.
-    static void paint(Pose pose,int mode,auto dot,Interaction::Gesture action={}){
+    static void paint(Pose pose,int mode,auto dot,Interaction::Gesture action={},
+                      const pixel::Palette& colors=pixel::terminal,Reactions::Frame frame={}){
         bool reacting=action.dx || action.dy || action.paw;
         if(reacting)pose.mood=Alert;
         auto [m,s,t,blink,flick]=pose;
         if(mode==3)return;
-        constexpr unsigned mint=0x85f5bf, ice=0x9bd4f5, gold=0xffcb83, peach=0xff9588;
+        const unsigned mint=colors.accent[0], ice=colors.accent[2];
+        constexpr unsigned gold=0xffcb83, peach=0xff9588;
         auto stamp=[&](int x,int y,unsigned color,const char* pattern){
             int col=x;
             for(auto p=pattern;*p;p++){
@@ -80,32 +94,37 @@ struct Companion {
                 ++col;
             }
         };
-        if(mode!=1){
+        ReactionArt art{frame.kind,frame.ms};
+        if(mode!=1 && (mode==2 || !art.coversSky())){
             int x=mode==2?33:0;
             if(s==Day){
                 stamp(x,3,gold,".....#...../.#.......#./...#####.../..#.....#../..#.....#../#.#.....#.#/..#.....#../..#.....#../...#####.../.#.......#./.....#.....");
             }else if(s==Night){
                 stamp(x,3,ice,"...###../..###.../.###..../.###..../.###..../.####..#/..######/...####.");
-                stamp(x+8,3,(t%4==0)?0xe8f6ff:0x6997ae,".#./###/.#.");
+                stamp(x+8,3,(t%4==0)?colors.text:colors.border,".#./###/.#.");
                 dot(x+8,12,ice);
             }else{
                 stamp(x,6,s==Dawn?gold:peach,".....#...../.#.......#./....###..../...#...#.../..#.....#../###########");
-                stamp(x+2,13,0x788e91,"#######");
-                stamp(x+4,15,0x536970,"###");
+                stamp(x+2,13,colors.border,"#######");
+                stamp(x+4,15,colors.divider,"###");
             }
         }
         if(mode==2)return;
+        if(frame.kind!=Reactions::None){
+            art.paint(colors,dot);
+            return;
+        }
         const bool nap=m==Asleep;
         const bool tilt=(m==Curious || m==Welcome);
         int x=19,y=action.paw?0:nap?2:(m==Proud || m==Welcome) && t%3==1?0:1;
-        const unsigned rim=nap?0x789da5:m==Hot?gold:0xa5cabb;
+        const unsigned rim=nap?colors.border:m==Hot?gold:colors.secondary;
         auto pen=[&](int a,int b,unsigned color){dot(x+a,y+b,color);};
         auto mark=[&](int a,int b,unsigned color,const char* pattern){stamp(x+a,y+b,color,pattern);};
         // Fill the silhouette behind the eyes for contrast over light wallpapers.
         constexpr int left[]={4,4,4,4,4,3,3,3,3,3,3,4,5,7,9};
         for(int row=0;row<15;row++){
             int l=left[row];
-            for(int a=l;a<=26-l;a++)if(row>=4 || a<=4+row || a>=22-row)pen(a,row,0x091215);
+            for(int a=l;a<=26-l;a++)if(row>=4 || a<=4+row || a>=22-row)pen(a,row,colors.background);
         }
         for(int side:{0,1}){
             auto sideDot=[&](int a,int b,unsigned c){pen(side?26-a:a,b,c);};
@@ -115,11 +134,11 @@ struct Companion {
                 sideDot(4,b,rim);sideDot(5+b,b,rim);
             }
             if(ear){sideDot(5,1,rim);sideDot(6,1,rim);}
-            sideDot(5,3,0x568879);
+            sideDot(5,3,colors.divider);
             for(int row=5;row<=14;row++)sideDot(left[row],row,rim);
             sideDot(6,13,rim);sideDot(8,14,rim);
             for(int a=0;a<3;a++){
-                sideDot(a,8,0x668b85);sideDot(a,11-(a==2),0x668b85);
+                sideDot(a,8,colors.border);sideDot(a,11-(a==2),colors.border);
             }
         }
         mark(9,4,rim,"#########");
@@ -133,7 +152,7 @@ struct Companion {
                 mark(leftEye,topEye,eye,"###/###/###");
                 pen(leftEye+(action.dx>0?2:0),topEye,0xffffff);
             }else switch(m){
-            case Alert: mark(a+1,7,eye,"###/###/###");pen(a+1,7,0xebfff5);break;
+            case Alert: mark(a+1,7,eye,"###/###/###");pen(a+1,7,colors.text);break;
             case Curious:mark(a+2,6,eye,"###/###/###/###");pen(a+2,6,0xffffff);break;
             case Focus:mark(a,6,eye,right?"...##/.##../##.../.###.":"##.../..##./...##/.###.");break;
             case Hot:mark(a,6,eye,right?"...##/.##../#..../.##../...##":"##.../..##./....#/..##./##...");break;
@@ -145,12 +164,12 @@ struct Companion {
         }
         if(action.paw){
             mark(12,11,mint,"###");
-            mark(1,15,0x779b98,"#########################");
-            for(int k=2;k<26;k+=3)pen(k,14,0x456361);
+            mark(1,15,colors.border,"#########################");
+            for(int k=2;k<26;k+=3)pen(k,14,colors.divider);
             for(int side:{-1,1}){
                 int px=side<0?4:16;
                 int py=side==action.paw?12:10;
-                for(int col=0;col<7;col++)for(int row=0;row<5;row++)pen(px+col,py+row,0x091215);
+                for(int col=0;col<7;col++)for(int row=0;row<5;row++)pen(px+col,py+row,colors.background);
                 mark(px,py,side==action.paw?mint:rim,"..###../.#...#./#.....#/#.#.#.#/.#####.");
                 if(side==action.paw)mark(side<0?0:24,11,gold,".#./#.#");
             }

@@ -1,8 +1,9 @@
 ﻿#pragma once
 #include <algorithm>
 #include <cmath>
+#include "Reactions.h"
 
-// Only the last position and short-lived animation state are needed.
+// No input payloads or pointer paths. Reaction timing stays in memory.
 struct Interaction {
     struct Gesture {
         int dx=0,dy=0,paw=0;
@@ -14,11 +15,20 @@ struct Interaction {
     ULONGLONG moveAt=0,tapAt=0,preview=0;
     static constexpr unsigned demoMs=8000;
     Gesture shown{};
+    Reactions reactions;
+    Reactions::Frame shownReaction{};
     static constexpr UINT_PTR timer=9;
     void clear(){
         baseline=false;dx=dy=0;moveAt=tapAt=0;shown={};
     }
-    void enable(HWND w,bool mouse,bool keys){
+    bool ticking=false;
+    void schedule(HWND w){
+        bool needed=tracking || keyboard || preview || shownReaction.kind!=Reactions::None;
+        if(needed==ticking)return;
+        if(needed)ticking=SetTimer(w,timer,75,nullptr)!=0;
+        else {KillTimer(w,timer);ticking=false;}
+    }
+    void enable(HWND w,bool mouse,bool keys,bool liveReactions,bool demo){
         if(keys!=keyboard){
             // The only registered device is a keyboard. WM_INPUT is a pulse only:
             // no input payload is ever opened, decoded or stored.
@@ -26,17 +36,20 @@ struct Interaction {
             if(RegisterRawInputDevices(&device,1,sizeof(device)))keyboard=keys;
         }
         if(tracking!=mouse){
-            tracking=mouse;baseline=false;moveAt=0;
+            tracking=mouse;baseline=false;moveAt=0;prev={};
         }
         if(!keys)tapAt=0;
-        if(mouse || keys || preview)SetTimer(w,timer,75,nullptr);
-        else {KillTimer(w,timer);clear();}
+        reactions.configure(liveReactions,mouse,keys,demo);
+        shownReaction=reactions.pose(GetTickCount64());
+        if(!mouse && !keys)clear();
+        schedule(w);
     }
     void move(POINT p,ULONGLONG now){
         if(!baseline){prev=p;baseline=true;return;}
         int a=p.x-prev.x,b=p.y-prev.y;
         int ax=std::abs(a),ay=std::abs(b);
         if(std::max(ax,ay)<3)return;
+        reactions.move(prev.x,p.x,now);
         prev=p;
         dx=ax*3<ay?0:(a>0?1:-1);
         dy=ay*3<ax?0:(b>0?1:-1);
@@ -45,6 +58,7 @@ struct Interaction {
     bool tap(ULONGLONG now){
         if(tapAt && now-tapAt<110)return false;
         side=-side;tapAt=now;
+        reactions.tap(now);
         return true;
     }
     static Gesture example(unsigned t){
@@ -75,8 +89,16 @@ struct Interaction {
             if(GetCursorPos(&p))move(p,now);
             else baseline=false;
         }
+        refresh(w,now);
+    }
+    void refresh(HWND w,ULONGLONG now){
         auto next=pose(now);
-        if(next!=shown){shown=next;InvalidateRect(w,nullptr,FALSE);}
+        auto reaction=reactions.pose(now);
+        if(next!=shown || reaction!=shownReaction){
+            shown=next;shownReaction=reaction;
+            schedule(w);
+            InvalidateRect(w,nullptr,FALSE);
+        }
     }
 };
 

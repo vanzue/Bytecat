@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bytecat · Companion</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#20140f;--bright:#fff3df;--accent:#ffb36e;--soft:#efd5b9;--mid:#d5a880;--rule:#855b42;--base:#151515;--line:#353534;--quiet:#b1afa9}
+body{margin:0;background:var(--base);color:#f4f2ed;font:15px/1.5 'Segoe UI',system-ui,sans-serif}
+main{width:min(1060px,94%);margin:0 auto;padding:22px 0 46px}
+header,.brand,.controls,.transport,.theme,.headings,.readout,.notes,.settings,footer{display:flex;align-items:center}
+header,.headings,.readout,.notes,footer{justify-content:space-between;gap:18px}
+header{border-bottom:1px solid var(--line);padding:0 0 18px}
+.brand{gap:14px;font:700 17px Consolas,monospace;letter-spacing:2px;color:var(--bright)}
+.brand span{border-left:1px solid #484645;padding-left:15px;letter-spacing:0;color:#bcb8b3;font:15px 'Segoe UI',sans-serif}
+.brand b{color:var(--accent)}
+.theme{gap:5px}
+button{cursor:pointer;font:inherit;color:inherit;border:1px solid transparent;background:transparent;border-radius:7px;transition:background .15s,color .15s;padding:8px 12px}
+button:hover{background:#343332}
+button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.theme button{display:flex;gap:9px;align-items:center;font-size:13px;color:var(--quiet)}
+.theme button:before{content:'';height:9px;width:9px;background:var(--swatch);border-radius:50%}
+.theme button[aria-pressed=true],.secondary{background:#262625;border-color:#424140;color:#fff}
+.headings{margin:22px 0 17px}
+h1{font-size:clamp(26px,3.2vw,38px);font-weight:600;letter-spacing:-1.5px;line-height:1.2;margin:0}
+.controls{gap:10px}
+.controls button,.transport button{font-weight:600;font-size:14px}
+.primary{background:var(--accent);color:#171411}
+.primary:hover{background:var(--bright)}
+.secondary:hover{border-color:var(--mid)}
+.stage{position:relative;border-radius:12px 12px 0 0;border:1px solid color-mix(in srgb,var(--rule) 55%,var(--ink));background-color:var(--ink);background-image:radial-gradient(circle,color-mix(in srgb,var(--rule) 28%,transparent) 1px,transparent 1px);background-size:16px 16px;min-height:280px;padding:58px 10px 43px;display:grid;place-items:center;color:var(--soft);overflow:hidden}
+canvas{image-rendering:pixelated;display:block}
+#hero{width:min(100%,552px);height:auto;transform:translateX(-2%);filter:drop-shadow(0 5px 12px #0002)}
+.readout{position:absolute;top:18px;left:22px;right:22px;font:12px Consolas,monospace;letter-spacing:.6px}
+.readout span:first-child{color:var(--accent)}
+.readout small{font:12px Consolas,monospace;color:var(--mid)}
+#actual{width:92px;height:34px}
+#stageNote{position:absolute;text-align:center;bottom:13px;font-size:13px;color:var(--soft);padding:0 10px}
+.transport{gap:16px;background:#20201f;border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px;padding:10px 17px}
+.transport button{display:flex;align-items:center;gap:7px;padding:5px;width:82px;justify-content:center}
+#restart{width:auto}
+input{min-width:30px;flex:1;accent-color:var(--accent);cursor:pointer;height:14px}
+output{font:13px Consolas,monospace;color:#ddd9d1;white-space:nowrap}
+.notes{margin:20px 0 24px;align-items:start}
+.notes p{margin:0}
+#desc{margin-top:4px;color:var(--quiet);max-width:550px}
+#trigger{font-size:17px;font-weight:600}
+.settings{gap:30px;font:14px/1.6 Consolas,monospace;padding-top:2px}
+.settings span{display:block;font:12px 'Segoe UI',sans-serif;margin-bottom:5px;color:var(--quiet)}
+#choices{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+#choices button{display:flex;flex-direction:column;align-items:center;gap:9px;padding:16px 3px 11px;border:1px solid var(--line);background:#20201f;font-size:14px;color:#d2d0cd;white-space:nowrap}
+#choices button:hover{background:#292928;border-color:var(--mid)}
+#choices button[aria-pressed=true]{border-color:var(--accent);background:var(--ink);color:var(--accent)}
+#choices canvas{width:100%;max-width:138px;height:auto}
+footer{margin-top:20px;color:var(--quiet);font-size:13px;align-items:start}
+footer button{padding:0;color:var(--accent);white-space:nowrap}
+@media(max-width:830px){#choices{grid-template-columns:repeat(3,1fr)}.notes{flex-wrap:wrap}.brand span{display:none}.settings{gap:24px}.theme button{padding:7px}}
+@media(max-width:580px){main{padding-top:13px}.headings,header{flex-wrap:wrap;gap:12px}.theme button{padding:5px}.stage{min-height:240px}.transport{gap:6px;padding:9px 4px}.transport button{width:61px;font-size:13px}#choices{grid-template-columns:repeat(2,1fr)}.notes{margin:16px 0}.headings{margin:14px 0}.readout{left:12px;right:12px;top:12px}.readout small{display:none}#stageNote{font-size:12px}footer{flex-wrap:wrap}output{font-size:11px}}
+</style>
+<main>
+<header><div class="brand"><b>&gt;</b> BYTECAT<span>Companion</span></div><nav class="theme" aria-label="Theme"></nav></header>
+<div class="headings"><h1 id="sceneName">Coffee for you</h1>
+<div class="controls"><button class="secondary" id="all">Play all</button><button class="primary" id="live">Try it live</button></div></div>
+<section class="stage" tabindex="0" aria-label="Bytecat animation. Use live mode to try typing or pointer gestures.">
+ <div class="readout"><span id="mode">PREVIEW</span><div class="controls"><small>2×</small><canvas id="actual" width="46" height="17" aria-label="Widget scale"></canvas></div></div>
+ <canvas id="hero" width="46" height="17" aria-label="Enlarged cat animation"></canvas>
+ <div id="stageNote">Select a reaction below or drag the timeline.</div>
+</section>
+<div class="transport">
+ <button id="play">Pause</button><input aria-label="Animation timeline" type="range" min="0" step="50" value="0" max="4400">
+ <output>0.0 / 4.4 s</output><button id="restart">Replay</button>
+</div>
+<div class="notes">
+ <div><p id="trigger"></p><p id="desc"></p></div>
+ <div class="settings"><div><span>Trigger</span><strong id="when"></strong></div><div><span>Cooldown</span><strong id="cool"></strong></div></div>
+</div>
+<nav id="choices" aria-label="Reactions"></nav>
+<footer><span>Interactive sketch · Live input stays in this tab. Timings are shortened in live mode.</span><button id="reset">Resting pose</button></footer>
+</main>
+<script>
+'use strict';
+
+// All poses share the 46 x 17 grid in Bytecat's title bar.
+const palettes = [
+  ['#090e11','#f3fbf9','#c1d6d1','#89b3a4','#506e66','#76efb2','#ade2d3','#93dcf6','#b4c7e4'],
+  ['#0c1024','#f7f7ff','#d0d7fa','#929cd4','#505889','#95caff','#90e6ef','#bfaaff','#e5baff'],
+  ['#20140f','#fff3df','#efd5b9','#d5a880','#855b42','#ffb36e','#ffdc93','#ff9c83','#eeb3aa']
+];
+const scenes = [
+  ['Fast paws', 2400, 1170, 'Type in quick bursts', 'The taps speed up, the ears flatten and one last key gets an extra tap.', '12 taps in 2 s', '20 s'],
+  ['Big stretch', 3000, 1540, 'Take your hands off the keys', 'Both paws reach up. A little shiver, then a slow blink as the paws settle.', '8 s pause after a typing burst', '2 min'],
+  ['Seeing stars', 2400, 1240, 'Wiggle the pointer', 'Eyes chase the pointer, turn into tiny spirals, then blink back into focus.', '4 quick reversals in 1.5 s', '45 s'],
+  ['Midnight yawn', 3500, 1650, 'Stay up a little late', 'One ear droops. A paw covers a long yawn and the eyes slowly reopen.', 'After 11 pm · 20 min active', '1 hour'],
+  ['Coffee for you', 4400, 2510, 'Settle in for a long session', 'A warm cup appears. Bytecat nudges it toward you, looks up and waits.', '50 active minutes · first quiet pause', '90 min'],
+  ['Welcome back', 3800, 1890, 'Come back to your desk', 'Ears peek up first. A double wave, a little heart and a happy squint.', 'Return after 10 min away', 'Once per return']
+];
+function drawCat(ctx,id,ms,palette,gesture={}) {
+  const [bg,white,rim,mid,dim,eye,honey,sky,rose]=palette;
+  const gold='#ffcd77',pink='#ff9693';
+  const box=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h)};
+  const dot=(x,y,c)=>box(x,y,1,1,c);
+  function stamp(x,y,c,pattern) {
+    let u=x;
+    for(const s of pattern){
+      if(s==='/'){y++;u=x;continue}
+      if(s==='#')dot(u,y,c);
+      u++;
+    }
+  }
+  const clamp=x=>Math.max(0,Math.min(1,x));
+  const ramp=(a,b)=>clamp((ms-a)/(b-a));
+  const span=(a,b)=>ms>=a && ms<b;
+  const round=Math.round;
+  const t=Math.floor(ms/100);
+  const sparkle=(x,y,c,big)=>stamp(x,y,c,big?'.#./###/.#.':'#');
+  const heart=(x,y)=>stamp(x,y,pink,'.#.#./#####/#####/.###./..#..');
+  const fast=id===0 && ms<2110;
+  const stretch=id===1 && ms<2550;
+  const spin=id===2 && span(620,1710);
+  const yawn=id===3 && ms<3030;
+  const coffee=id===4 && span(280,4100);
+  const wave=id===5 && ms<3270;
+  let x=19, y=1, dx=gesture.dx||0, dy=gesture.dy||0, paw=gesture.paw||0;
+  let eyes=gesture.blink?'shut':'round', mouth='smile', blush=false;
+  let ear=gesture.twitch?1:0, lift=0, stretchSize=0;
+  if(fast){
+    const beat=Math.floor(ms/(ms<360?180:100));
+    paw=ms<1800?(beat%2?1:-1):ms>1930?1:0;
+    y=beat%2; dy=1; eyes=ms<430?'round':'focus'; mouth='line';
+    if(span(520,1770))ear=3;
+  }
+  if(stretch){
+    lift=ramp(460,1160)-ramp(1740,2330);
+    stretchSize=round(lift*8);
+    y=1+round(2*ramp(0,320)-3*ramp(400,950)+ramp(1850,2360));
+    eyes=span(250,2180)?'happy':ms>2300?'shut':'round';
+    mouth=lift>.5?'open':'smile';blush=lift>.4;ear=ms<500?3:0;
+  }
+  if(id===2){
+    if(ms<620){dx=t%2?2:-2;x+=dx>0?0:-1}
+    if(spin){
+      x+=[0,-1,-2,-1][t%4];y=t%4<2?1:2;
+      eyes='spiral';mouth='open';ear=t%4<2?1:2;
+    }else if(span(1710,1940)||span(2040,2200))eyes='shut';
+  }
+  if(yawn){
+    const opening=ramp(690,1340)-ramp(1930,2540);
+    y=1+round(2*ramp(0,560)-3*opening-2*ramp(2470,3050));
+    eyes=opening>.15?'shut':'sleepy';ear=3;
+    mouth=opening>.55?'yawn':opening>.08?'open':'line';
+  }
+  if(coffee){
+    y=1+round(2*(ramp(290,670)-ramp(970,1400)));
+    x-=round(2*(ramp(920,1500)-ramp(2260,2850)));
+    if(ms<2100){dx=-2;dy=1;mouth='line'}
+    if(span(2100,2290))eyes='shut';
+    if(span(2290,3340)){eyes='happy';blush=true;ear=1}
+    if(ms>=3340)dx=-1;
+  }
+  if(wave){
+    y=round(12-12*ramp(90,660)+ramp(760,940));
+    if(ms<490)eyes='shut';
+    if(span(770,2460)){eyes='happy';blush=true;ear=1}
+    if(span(2500,3160)){eyes='heart';blush=true}
+  }
+  ctx.clearRect(0,0,46,17);
+  // The sky makes way for a prop only for the duration of its gesture.
+  if(!coffee && !wave && !spin){
+    if(yawn || id===-1){
+      stamp(1,4,sky,'...###../..###.../.###..../.###..../.###..../.####..#/..######/...####.');
+      sparkle(9,3,t%8<4?white:mid,t%8<4);
+      dot(10,13,sky);
+    }else{
+      stamp(1,3,gold,'.....#...../.#.......#./...#####.../..#.....#../..#.....#../#.#.....#.#/..#.....#../..#.....#../...#####.../.#.......#./.....#.....');
+    }
+  }
+  const pen=(a,b,c)=>dot(x+a,y+b,c);
+  const mark=(a,b,c,s)=>stamp(x+a,y+b,c,s);
+  const edge=[4,4,4,4,4,3,3,3,3,3,3,4,5,7,9];
+  for(let b=0;b<15;b++)box(x+edge[b],y+b,27-2*edge[b],1,bg);
+  for(const side of [0,1]){
+    const p=(a,b,c)=>pen(side?26-a:a,b,c);
+    const fold=(ear & (1<<side))!==0;
+    for(let b=fold?2:0;b<5;b++){p(4,b,rim);p(5+b,b,rim)}
+    if(fold){p(5,2,rim);p(6,2,rim);p(3,3,rim)}
+    p(5,3,mid);
+    for(let b=5;b<15;b++)p(edge[b],b,rim);
+    p(6,13,rim);p(8,14,rim);
+    for(let a=0;a<3;a++){p(a,8,mid);p(a,11-(a===2),mid)}
+  }
+  mark(9,4,rim,'#########');mark(9,14,rim,'#########');
+  for(const a of [6,16]){
+    if(eyes==='happy')mark(a,7,eye,'.###./#...#');
+    else if(eyes==='shut')mark(a,9,eye,'#####');
+    else if(eyes==='sleepy')mark(a,8,eye,'#####/.###.');
+    else if(eyes==='spiral')mark(a,6,honey,t%3?'#####/#...#/#.#.#/#.###/##...':'...##/###.#/#.#.#/#...#/#####');
+    else if(eyes==='heart')heart(x+a,y+5);
+    else if(eyes==='focus')mark(a,6,eye,a===6?'##.../..##./...##/.###.':'...##/.##../##.../.###.');
+    else{
+      const ex=a+1+dx,ey=7+dy;
+      mark(ex,ey,eye,'###/###/###');pen(ex+(dx>0?2:0),ey,white);
+    }
+  }
+  if(blush){mark(5,10,pink,'##');mark(20,10,pink,'##')}
+  if(mouth==='line')mark(12,11,eye,'###');
+  if(mouth==='smile')mark(10,11,eye,'#..#..#/.##.##.');
+  if(mouth==='open')mark(12,10,honey,'###/#.#/###');
+  if(mouth==='yawn'){mark(11,10,pink,'.###./#...#/#...#/.###.');mark(12,12,rose,'###')}
+  function pad(u,v,c,beans=false){
+    box(u+1,v+1,5,4,bg);
+    box(u,v+2,7,3,bg);
+    stamp(u,v,c,'..###../.#...#./#.....#/#.....#/#.....#/.#####.');
+    if(beans)stamp(u+1,v+2,pink,'#.#.#/.###.');
+    else stamp(u+2,v+3,c,'#.#');
+  }
+  if(paw || fast){
+    box(20,15,25,1,mid);
+    for(let n=21;n<45;n+=3)dot(n,14,dim);
+    for(const side of [-1,1]){
+      const u=side<0?22:36, down=paw===side;
+      pad(u,down?11:9,down?eye:rim);
+      if(down)sparkle(side<0?18:43,12,gold,true);
+    }
+    if(fast && span(450,1810)){
+      stamp(15,4,sky,t%2?'..#/.#./#..':'.../..#/.#.');
+      dot(17,9,honey);
+    }
+  }
+  if(stretch && span(360,2400)){
+    for(const side of [-1,1]){
+      const u=side<0?18:39, v=11-stretchSize;
+      box(u+2,v+4,3,12-v,bg);
+      box(u+1,v+4,1,12-v,mid);
+      box(u+5,v+4,1,12-v,mid);
+      pad(u,v,rim,lift>.6);
+    }
+    if(lift>.8)sparkle(14,2+(t%2),gold,true);
+  }
+  if(spin){
+    for(let k=0;k<3;k++){
+      const a=t*.53+k*2.094;
+      sparkle(round(8+6*Math.sin(a)),round(7+4*Math.cos(a)),k?sky:gold,k===t%3);
+    }
+  }
+  if(yawn && span(1010,2610)){
+    pad(34,12-round(3*(ramp(1010,1450)-ramp(2100,2560))),rim);
+    if(span(1420,2250))stamp(14,5-(t%3),sky,'###/..#/.#./#../###');
+  }
+  if(coffee){
+    const reach=ramp(870,1770)-ramp(1990,2700);
+    const u=12-round(8*ramp(870,1770)),v=8+round(10*(1-ramp(340,820)+ramp(3480,4080)));
+    if(v<17){
+      box(u-2,v+7,14,1,mid);
+      box(u,v,9,6,honey);box(u+1,v+6,7,1,honey);
+      box(u+1,v+1,7,1,bg);box(u+1,v+2,1,3,white);
+      stamp(u+9,v+1,honey,'##./..#/..#/##.');
+      stamp(u+3,v+3,bg,'#.#/.#.');
+      if(span(760,3710))for(const k of [0,1]){
+        const f=(Math.floor(ms/170)+k*3)%6;
+        stamp(u+2+4*k,v-3-f%3,f<4?rim:mid,f%2?'#./.#/#.':'.#/#./.#');
+      }
+    }
+    if(span(655,3110))pad(22-round(8*reach),11,eye);
+    if(span(2300,3290))heart(14,3-(t%2));
+  }
+  if(wave && span(680,2860)){
+    const a=clamp((ms-710)/1800),s=Math.sin(a*4*Math.PI);
+    const raised=ramp(680,980)-ramp(2370,2820);
+    const u=19+round(s*2),v=11-round(raised*6);
+    box(u+2,v+3,4,13-v,dim);
+    pad(u,v,rim,true);
+    if(span(920,2380)){
+      heart(6,6-round(3*ramp(920,2200)));
+      sparkle(12,8+(t%2),honey,true);
+    }
+  }
+}
+
+const $=s=>document.querySelector(s);
+const hero=$('#hero'), big=hero.getContext('2d'), actual=$('#actual').getContext('2d');
+const slider=$('input'), choices=$('#choices'), themes=$('.theme');
+let palette=palettes[2], selected=4, all=false, live=false, playing=true;
+let ms=0, last=performance.now(), lastDraw=-100, finished=false;
+let taps=[],turns=[], lastTap=-10000, lastMove=-10000, lastPoint=null;
+let look={},paw=0,stretchPending=false,liveScene=-1, start=0, asleepAt=null;
+const cooldowns=Array(6).fill(0);
+function changeTheme(i){
+  palette=palettes[i];
+  ['--ink','--bright','--soft','--mid','--rule','--accent'].forEach((key,n)=>document.documentElement.style.setProperty(key,palette[n]));
+  [...themes.children].forEach((button,n)=>button.setAttribute('aria-pressed',n===i));
+  [...choices.children].forEach((button,n)=>drawCat(button.querySelector('canvas').getContext('2d'),n,scenes[n][2],palette));
+  render(performance.now());
+}
+function sceneInfo(i){
+  const s=scenes[i];
+  $('#sceneName').textContent=s?s[0]:'At your desk';
+  $('#trigger').textContent=s?s[3]:'Try typing or moving the pointer';
+  $('#desc').textContent=s?s[4]:'Ordinary movements guide the eyes. Quick bursts unlock a reaction.';
+  $('#when').textContent=s?s[5]:'Input while this tab is active';
+  $('#cool').textContent=s?s[6]:'None';
+  [...choices.children].forEach((b,n)=>b.setAttribute('aria-pressed',n===i));
+}
+function syncControls(){
+  $('#mode').textContent=live?'LIVE':all?'PLAYING ALL':'PREVIEW';
+  $('#live').textContent=live?'Exit live mode':'Try it live';
+  $('#all').textContent=all?'Stop tour':'Play all';
+  $('#play').textContent=finished?'Replay':playing?'Pause':'Play';
+  $('.transport').style.display=live?'none':'flex';
+  $('#stageNote').textContent=live?'Type quickly, pause for 2 seconds, or zigzag over the cat.':'Select a reaction below or drag the timeline.';
+}
+function choose(i,tour=false){
+  live=false; all=tour; selected=i; finished=false; playing=true;
+  ms=0; slider.max=scenes[i][1]; last=performance.now();
+  sceneInfo(i); syncControls(); render(last);
+}
+function beginLive(){
+  live=true; all=false; playing=false; liveScene=-1;
+  taps=[];turns=[];stretchPending=false;lastPoint=null;lastTap=lastMove=-10000;
+  cooldowns.fill(0);asleepAt=null;sceneInfo(-1);syncControls();
+  $('.stage').focus({preventScroll:true});render(performance.now());
+}
+function react(id,now){
+  if(now<cooldowns[id])return;
+  liveScene=id;start=now;
+  cooldowns[id]=now+[3500,3500,5000,0,0,0][id];sceneInfo(id);
+}
+function render(now){
+  if(live){
+    if(liveScene>=0 && now-start>=scenes[liveScene][1]){
+      liveScene=-1;sceneInfo(-1);
+    }
+    if(stretchPending && now-lastTap>=2000 && liveScene<0){
+      react(1,now);stretchPending=false;
+    }
+    const gesture=now-lastMove<600?{...look}:{};
+    if(now-lastTap<260){gesture.paw=paw;gesture.dy=1}
+    gesture.blink=now%5900<130 && !gesture.paw;
+    gesture.twitch=now%13100<230;
+    drawCat(big,liveScene,liveScene<0?now:now-start,palette,liveScene<0?gesture:{});
+  }else{
+    drawCat(big,selected,ms,palette);
+    slider.value=ms;
+    $('output').value=(ms/1000).toFixed(1)+' / '+(scenes[selected][1]/1000).toFixed(1)+' s';
+  }
+  actual.clearRect(0,0,46,17);actual.drawImage(hero,0,0);
+}
+function tick(){
+  const now=performance.now();
+  if(!document.hidden && (live||playing)){
+    if(!live){
+      ms=Math.min(scenes[selected][1],ms+Math.min(150,now-last));
+      if(ms>=scenes[selected][1]){
+        if(all && selected<5)choose(selected+1,true);
+        else{playing=all=false;finished=true;syncControls()}
+      }
+    }
+    render(now);
+  }
+  last=now;
+}
+for(const [i,s] of scenes.entries()){
+  const button=document.createElement('button'),canvas=document.createElement('canvas');
+  canvas.width=46;canvas.height=17;canvas.setAttribute('aria-hidden','true');
+  button.append(canvas,document.createTextNode(s[0]));
+  button.onclick=()=>choose(i);choices.append(button);
+}
+['Terminal','Midnight','Ember'].forEach((name,i)=>{
+  const button=document.createElement('button');button.textContent=name;
+  button.style.setProperty('--swatch',palettes[i][5]);button.onclick=()=>changeTheme(i);
+  themes.append(button);
+});
+$('#live').onclick=()=>live?choose(selected):beginLive();
+$('#reset').onclick=()=>{beginLive();$('#stageNote').textContent='Watching the pointer. Type or wiggle to play.'};
+$('#all').onclick=()=>{if(all){all=playing=false;syncControls()}else choose(0,true)};
+$('#restart').onclick=()=>choose(selected);
+$('#play').onclick=()=>{
+  if(finished)choose(selected);
+  else{playing=!playing;last=performance.now();syncControls()}
+};
+slider.oninput=()=>{
+  all=playing=false;ms=Number(slider.value);finished=ms===Number(slider.max);
+  render(performance.now());syncControls();
+};
+window.addEventListener('keydown',event=>{
+  if(!live||event.repeat||event.ctrlKey||event.metaKey||event.altKey)return;
+  const now=performance.now();
+  if(now-lastTap<65)return;
+  if(liveScene===1){liveScene=-1;sceneInfo(-1)}
+  lastTap=now;paw=paw===1?-1:1;
+  taps=taps.filter(time=>now-time<2000);taps.push(now);
+  if(taps.length>=10){stretchPending=true;react(0,now);taps=[]}
+});
+$('.stage').addEventListener('pointermove',e=>{
+  if(!live)return;
+  const now=performance.now(),x=e.clientX,y=e.clientY;
+  if(!lastPoint){lastPoint={x,y};return}
+  const dx=x-lastPoint.x,dy=y-lastPoint.y;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<5)return;
+  lastPoint={x,y}; lastMove=now;
+  look={dx:Math.abs(dx)*3<Math.abs(dy)?0:Math.sign(dx)*2,dy:Math.abs(dy)*3<Math.abs(dx)?0:Math.sign(dy)};
+  turns=turns.filter(turn=>now-turn.time<1500);
+  if(!turns.length || (Math.abs(x-turns.at(-1).x)>=26 && Math.sign(x-turns.at(-1).x)!==turns.at(-1).sign)){
+    turns.push({time:now,x,sign:turns.length?Math.sign(x-turns.at(-1).x):0});
+    if(turns.length>=6){react(2,now);turns=[]}
+  }else if(Math.sign(x-turns.at(-1).x)===turns.at(-1).sign)turns.at(-1).x=x;
+});
+document.addEventListener('visibilitychange',()=>{
+  last=performance.now();
+  if(!live)return;
+  if(document.hidden){asleepAt=last;lastPoint=null;taps=[];turns=[];stretchPending=false}
+  else if(asleepAt!==null && last-asleepAt>3000)react(5,last);
+});
+changeTheme(2);choose(4);
+if(matchMedia('(prefers-reduced-motion: reduce)').matches){playing=false;ms=2510;render(last);syncControls()}
+setInterval(tick,50);
+</script>
+</html>

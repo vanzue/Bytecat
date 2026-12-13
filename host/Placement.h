@@ -4,12 +4,24 @@
 #include <string>
 #include <vector>
 #include <shellscalingapi.h>
+#include "Pixel.h"
 
 struct Placement {
     static constexpr UINT recheck=WM_APP+6;
     int rows=4;
     int gpuMisses=0, vramMisses=0;
-    int designHeight() const {return 80+56*rows;}
+    bool compact=false;
+    int theme=0;
+    static constexpr int themeCount=int(std::size(pixel::themes));
+    int compactCharts=0;
+    int designWidth() const {return compact?272:320;}
+    bool chart(int index) const {return !compact || (compactCharts & (1<<index));}
+    int rowHeight(int index) const {return chart(index)?56:36;}
+    int designHeight() const {
+        int h=80;
+        for(int j=0;j<rows;j++)h+=rowHeight(j);
+        return h;
+    }
     bool updateRows(bool gpu,bool vram,bool initial=false){
         // Allow a driver restart without moving the widget on every missed sample.
         auto visible=[&](bool valid,int& misses){
@@ -26,7 +38,7 @@ struct Placement {
     static constexpr int margins[]={0,8,16,24,32};
     static constexpr int levels[]={65,82,92,100};
     int companion=0, corner=1, scale=6, margin=16, opacity=82;
-    bool pinned=true, pass=true, follow=true, typing=true;
+    bool pinned=true, pass=true, follow=true, typing=true, reactions=true;
     std::wstring device; // Empty follows the primary display.
 
     struct Display { std::wstring name; RECT work; UINT dpi; bool primary; };
@@ -54,7 +66,7 @@ struct Placement {
     RECT bounds(RECT work,UINT dpi) const {
         const LONG width=work.right-work.left,height=work.bottom-work.top;
         const int factor=int(dpi)*scale;
-        LONG w=MulDiv(320,factor,96*8),h=MulDiv(designHeight(),factor,96*8);
+        LONG w=MulDiv(designWidth(),factor,96*8),h=MulDiv(designHeight(),factor,96*8);
         if(w>width || h>height){
             double fit=std::min(double(width)/w,double(height)/h);
             w=std::max(1L,LONG(w*fit)); h=std::max(1L,LONG(h*fit));
@@ -88,8 +100,13 @@ struct Placement {
         scale=valid(read(L"ScaleEighths",6),sizes,6);
         margin=valid(read(L"Margin",16),margins,16);
         opacity=valid(read(L"Opacity",82),levels,82);
+        theme=read(L"Theme",0);
+        if(theme<0 || theme>=themeCount)theme=0;
+        compact=read(L"Compact",0)==1;
+        compactCharts=read(L"CompactCharts",0)&15;
         follow=read(L"FollowMouse",1)!=0;
         typing=read(L"Typing",1)!=0;
+        reactions=read(L"Reactions",1)!=0;
         pinned=read(L"Pinned",1)!=0;
         pass=read(L"ClickThrough",1)!=0;
         wchar_t name[CCHDEVICENAME]{};
@@ -102,7 +119,11 @@ struct Placement {
             WritePrivateProfileStringW(L"Window",key,std::to_wstring(v).c_str(),path.c_str());
         };
         write(L"FollowMouse",follow);write(L"Typing",typing);
+        write(L"Reactions",reactions);
         write(L"Companion",companion);
+        write(L"Theme",theme);
+        write(L"Compact",compact);
+        write(L"CompactCharts",compactCharts);
         write(L"Corner",corner);write(L"ScaleEighths",scale);write(L"Margin",margin);
         write(L"Opacity",opacity);write(L"Pinned",pinned);write(L"ClickThrough",pass);
         WritePrivateProfileStringW(L"Window",L"Display",device.c_str(),path.c_str());
@@ -117,7 +138,17 @@ struct Placement {
         auto item=[](HMENU m,int id,const wchar_t* label,bool active){
             if(m)AppendMenuW(m,active?MF_CHECKED:MF_STRING,id,label);
         };
-        auto m=submenu(L"Position");
+        auto m=submenu(L"Theme");
+        for(int i=0;i<themeCount;i++)item(m,430+i,pixel::themes[i].name,theme==i);
+        m=submenu(L"Layout");
+        item(m,440,L"Standard",!compact);
+        item(m,441,L"Compact",compact);
+        if(compact && m){
+            AppendMenuW(m,MF_SEPARATOR,0,nullptr);
+            constexpr const wchar_t* charts[]={L"CPU Chart",L"RAM Chart",L"GPU Chart",L"VRAM Chart"};
+            for(int i=0;i<rows;i++)item(m,442+i,charts[i],chart(i));
+        }
+        m=submenu(L"Position");
         constexpr const wchar_t* names[]={L"Top Left",L"Top Right",L"Bottom Left",L"Bottom Right"};
         for(int i=0;i<4;i++)item(m,400+i,names[i],corner==i);
         m=submenu(L"Display");
@@ -142,8 +173,18 @@ struct Placement {
         else if(id>=450 && id<=453)companion=id-450;
         else if(id==454)follow=!follow;
         else if(id==455)typing=!typing;
+        else if(id==456)reactions=!reactions;
         else if(id==6)pass=!pass;
-        else if(id==7)*this=Placement{};
+        else if(id==7){
+            Placement defaults;
+            defaults.rows=rows;
+            defaults.gpuMisses=gpuMisses;
+            defaults.vramMisses=vramMisses;
+            *this=defaults;
+        }
+        else if(id>=430 && id<430+themeCount)theme=id-430;
+        else if(id==440 || id==441)compact=id==441;
+        else if(id>=442 && id<446)compactCharts^=1<<(id-442);
         else if(id>=400 && id<404)corner=id-400;
         else if(id>=410 && id<416)scale=sizes[id-410];
         else if(id>=420 && id<425)margin=margins[id-420];

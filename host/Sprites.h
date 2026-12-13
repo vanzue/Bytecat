@@ -89,17 +89,18 @@ struct Sprites {
         return 0;
     }
     template<typename Draw>
-    void paint(int i,float value,unsigned phase,unsigned accent,Draw draw) const {
+    void paint(int i,float value,unsigned phase,unsigned accent,Draw draw,
+               const pixel::Palette& colors=pixel::terminal) const {
         if(value<0 || kind[i]==Off)return;
         int style=styleFor(i);
         auto dot=[&](int x,int y,unsigned color){draw(x,y,1,1,color);};
         switch(style){
         case Cat:
             if(value>=8){
-                pixel::runner(phase,[&](int x,int y,int w,int h,unsigned c){draw(x-4,y,w,h,c);});
+                pixel::runner(phase,[&](int x,int y,int w,int h,unsigned c){draw(x-4,y,w,h,c);},colors);
             }else for(int y=0;y<16;y++) for(int x=0;x<16;x++){
                 char ch=pixel::cat[y][x];
-                if(ch!='.')dot(x,y,pixel::color(ch));
+                if(ch!='.')dot(x,y,pixel::color(ch,colors));
             }
             break;
         case Tank:{
@@ -117,8 +118,8 @@ struct Sprites {
                 for(int lane=0;lane<2;lane++){
                     int rise=(phase+lane*4)%(level+3);
                     int x=6+lane*3+((rise/2+lane)%2);
-                    if(rise<level-1)dot(x,12-rise,pixel::ink);
-                    else if(rise<level+1)dot(x,12-rise,pixel::paper);
+                    if(rise<level-1)dot(x,12-rise,colors.background);
+                    else if(rise<level+1)dot(x,12-rise,colors.text);
                 }
             }
             break;
@@ -138,25 +139,25 @@ struct Sprites {
             }();
             const auto& rotor=blades[phase%4];
             for(int k=0;k<256;k++)if(rotor[k])
-                dot(k%16,k/16,rotor[k]==1?pixel::muted:rotor[k]==2?accent:pixel::paper);
+                dot(k%16,k/16,rotor[k]==1?colors.secondary:rotor[k]==2?accent:colors.text);
             break;
         }
         case Matrix:{
             float blocks=std::clamp(value,0.f,100.f)*.36f;
             for(int n=0;n<36;n++){
-                unsigned color=n<int(blocks)?accent:n<blocks?0x587287:0x283844;
+                unsigned color=n<int(blocks)?accent:n<blocks?colors.partial:colors.empty;
                 draw((n%6)*3,15-(n/6)*3,2,2,color);
             }
             break;
         }
         case Bars:
-            for(int n=0;n<4;n++)draw(1+4*n,11-3*n,2,3+3*n,value>n*25?accent:pixel::line);
+            for(int n=0;n<4;n++)draw(1+4*n,11-3*n,2,3+3*n,value>n*25?accent:colors.divider);
             break;
         case Custom:
             for(int y=0;y<16;y++)for(int x=0;x<16;x++){
                 char c=image[i][y*16+x];
-                if(c!='.')dot(x,y,c=='X'?pixel::paper:c=='+'?pixel::muted:
-                    c=='*' && (15-y)*100>=value*16?pixel::line:accent);
+                if(c!='.')dot(x,y,c=='X'?colors.text:c=='+'?colors.secondary:
+                    c=='*' && (15-y)*100>=value*16?colors.divider:accent);
             }
             break;
         }

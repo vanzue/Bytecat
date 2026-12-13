@@ -8,7 +8,7 @@
 .Set CompressionType=MSZIP
 .Set MaxDiskSize=0
 .Set MaxCabinetSize=0
-build\Bytecat-0.14.1.exe BytecatExe
+obj\package\Bytecat.exe BytecatExe
 build\CPU.pixel CpuArt
 build\RAM.pixel RamArt
 build\GPU.pixel GpuArt

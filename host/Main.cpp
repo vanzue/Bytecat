@@ -41,7 +41,7 @@ struct Card {
         if(target) return true;
         RECT rc{};
         GetClientRect(window,&rc);
-        zoom=rc.right/320.f;
+        zoom=float(rc.right)/tray.designWidth();
         if(!layer.init(rc)) return false;
         auto props=RenderTargetProperties(backend,
             PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED),96.f,96.f);
@@ -65,6 +65,9 @@ struct Card {
         float bottom=std::max(top+1,std::round((y+height)*zoom));
         target->FillRectangle(RectF(left,top,right,bottom),ink.Get());
     }
+    const pixel::Palette& palette() const {
+        return pixel::themes[tray.theme].palette;
+    }
     void pixels(const char* s,float x,float y,float size,unsigned rgb){
         // Keep strokes uniform when the nearest whole pixel fits inside the label.
         float unit=size*zoom, snapped=std::round(unit);
@@ -76,6 +79,11 @@ struct Card {
             x=std::round(x*zoom)/zoom;
             y=std::round(y*zoom)/zoom;
         }
+        // A one-device-pixel shadow stabilizes the glyphs over bright windows.
+        if(tray.opacity<=82)glyphs(s,x+1/zoom,y+1/zoom,size,palette().background);
+        glyphs(s,x,y,size,rgb);
+    }
+    void glyphs(const char* s,float x,float y,float size,unsigned rgb){
         for(;*s;s++,x+=6*size){
             for(const auto& glyph:pixel::alphabet) if(glyph.key==*s){
                 for(int row=0;row<7;row++) for(int col=0;col<5;col++){
@@ -109,34 +117,70 @@ struct Card {
     void advance(ULONGLONG now){
         for(int j=0;j<tray.rows;j++)clocks[j].advance(now,iconPeriod(j,now<tray.demoEnd));
     }
+    static const char* formatRate(float rate,bool connected,char (&buf)[32]){
+        constexpr const char* units[]={"KB/S","MB/S","GB/S","TB/S"};
+        if(!connected){
+            strcpy_s(buf,"--");
+            return units[0];
+        }
+        float value=rate/1000;
+        int unit=0;
+        while(value>=999.5f && unit<3){value/=1000; ++unit;}
+        if(unit && value<99.95f)sprintf_s(buf,"%.1f",value);
+        else sprintf_s(buf,"%.0f",value);
+        return units[unit];
+    }
+    void network(float width,float bottom){
+        const auto& colors=palette();
+        for(int j=0;j<2;j++){
+            char buf[32];
+            const auto units=formatRate(j?data.up:data.down,data.connected,buf);
+            const float inset=tray.compact?14.f:18.f;
+            const float gap=tray.compact?6.f:12.f;
+            const float start=j?width/2+gap:inset;
+            const float end=j?width-inset:width/2-gap;
+            const float unitSize=tray.compact?1.85f:2.f;
+            const float endValue=end-23*unitSize-6;
+            const float size=tray.compact?2.05f:2.4f;
+            const float baseline=bottom-12.5f;
+            pixels(j?"^":"v",start,baseline-16,2.3f,colors.accent[j]);
+            pixels(buf,endValue-(6*float(strlen(buf))-1)*size,baseline-7*size,size,colors.text);
+            pixels(units,end-23*unitSize,baseline-7*unitSize,unitSize,colors.secondary);
+        }
+    }
     void render(HWND window, ULONGLONG now=GetTickCount64()){
         if(!prepare(window)) return;
         target->BeginDraw();
         target->SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
-        target->Clear(ColorF(pixel::ink,tray.opacity/100.f));
+        const auto& colors=palette();
+        target->Clear(ColorF(colors.background,tray.opacity/100.f));
         // Corner marks and a command prompt replace the solid title strip.
-        const float bottom=float(tray.designHeight());
-        for(float x:{0.f,308.f}) for(float y:{0.f,bottom-1}){
-            box(x,y,12,1,0x729689);
-            box(x==0?0.f:319.f,y==0?0.f:bottom-12,1,12,0x729689);
+        const float width=float(tray.designWidth()),bottom=float(tray.designHeight());
+        for(float x:{0.f,width-12}) for(float y:{0.f,bottom-1}){
+            box(x,y,12,1,colors.border);
+            box(x==0?0.f:width-1,y==0?0.f:bottom-12,1,12,colors.border);
         }
-        for(int i=0;i<5;i++)box(20.f+2*i,14.f+2*i,2,2,pixel::mint);
-        for(int i=0;i<4;i++)box(20.f+2*i,30.f-2*i,2,2,pixel::mint);
-        pixels("BYTECAT",40,15,2,pixel::muted);
-        box(127,27,10,2,pixel::mint);
-        const float step=std::max(1.f,std::round(zoom*1.65f))/zoom;
+        for(int i=0;i<5;i++)box(20.f+2*i,14.f+2*i,2,2,colors.accent[0]);
+        for(int i=0;i<4;i++)box(20.f+2*i,30.f-2*i,2,2,colors.accent[0]);
+        pixels("BYTECAT",40,15,2,colors.secondary);
+        box(127,27,10,2,colors.accent[0]);
+        const float step=std::clamp(std::round(zoom*1.65f),1.f,std::max(1.f,std::floor(zoom*2.1f)))/zoom;
         bool interactPreview=cat.activity.preview!=0;
         auto face=cat.pose(now);
         if(interactPreview){face.mood=Companion::Alert;face.blink=face.twitch=false;}
-        Companion::paint(face,cat.demo || interactPreview?0:tray.companion,[&](int x,int y,unsigned c){
-            box(302+(x-46)*step,22+(y-8.5f)*step,step,step,c);
-        },cat.demo?Interaction::Gesture{}:cat.activity.pose(now));
-        box(20,40,280,1,pixel::line);
-        box(20,bottom-40,280,1,pixel::line);
+        bool showPreview=(cat.demo || interactPreview) &&
+            (tray.companion>=2 || (cat.demo && cat.previewKind==Reactions::None));
+        Companion::paint(face,showPreview?0:tray.companion,[&](int x,int y,unsigned c){
+            box(width-18+(x-46)*step,22+(y-8.5f)*step,step,step,c);
+        },cat.demo?Interaction::Gesture{}:cat.activity.pose(now),colors,cat.reaction(now));
+        box(18,40,width-36,1,colors.divider);
+        box(18,bottom-40,width-36,1,colors.divider);
         advance(now);
+        float rowTop=40;
         for(int j=0;j<tray.rows;j++){
-            float center=68.f+56*j;
-            unsigned accent=j==0?pixel::mint:j==1?0x99cebf:j==2?0x8bcde4:0x91a8c0;
+            const float center=rowTop+.5f*tray.rowHeight(j);
+            rowTop+=tray.rowHeight(j);
+            unsigned accent=colors.accent[j];
             const auto& h=data.history[j];
             float value=data.count?h.back():-1;
             pixels(j==0?"CPU":j==1?"RAM":j==2?"GPU":"VRAM",57,center-7,2,accent);
@@ -153,59 +197,63 @@ struct Card {
             const float unit=std::clamp(std::round(zoom*1.5f),1.f,std::floor(zoom*2.f))/zoom;
             tray.sprites.paint(j,iconValue,phase,accent,[&](int xx,int yy,int w,int hh,unsigned c){
                 box(32+(xx-8)*unit,center+(yy-8)*unit,w*unit,hh*unit,c);
-            });
+            },colors);
             char buf[32]="--";
             if(j==3 && value>0 && value<1)strcpy_s(buf,"<1");
             else if(value>=0)sprintf_s(buf,"%.0f",value);
-            pixels(buf,285.f-18.f*float(strlen(buf)),center-11,3,pixel::paper);
-            if(value>=0)pixels("%",290,center-4,2,accent);
-            float base=center+15;
+            const float digit=tray.compact?2.9f:3.25f;
+            const float baseline=center+3.5f*digit;
+            pixels(buf,width-36-(6*float(strlen(buf))-1)*digit,center-3.5f*digit,digit,colors.text);
+            if(value>=0)pixels("%",width-30,baseline-15.4f,2.2f,accent);
+            if(!tray.chart(j)){
+                for(int n=0;n<10;n++){
+                    const float fill=std::clamp(value*.1f-n,0.f,1.f);
+                    float left=111.f+6*n;
+                    box(left,center-5,4,10,colors.empty);
+                    if(fill>0)box(left,center-5,4*fill,10,accent);
+                }
+                continue;
+            }
+            const float base=center+16;
+            const float chartX=tray.compact?111.f:108.f;
+            const float pitch=tray.compact?1.f:1.8f;
+            auto peak=[&](int index){
+                float v=index>=60-data.count?h[index]:-1;
+                return index+1>=60-data.count?std::max(v,h[index+1]):v;
+            };
             if(j==3){
                 // Thirty columns, each representing the peak of two seconds.
                 for(int col=0;col<30;col++){
-                    int a=col*2;
-                    float v=-1;
-                    if(a>=60-data.count)v=h[a];
-                    if(a+1>=60-data.count)v=std::max(v,h[a+1]);
-                    float left=106.f+4*col;
+                    float v=peak(col*2);
+                    float left=chartX+2*pitch*col;
+                    const float barWidth=tray.compact?1.3f:2.f;
                     for(int k=0;k<8;k++){
                         float fraction=std::clamp(v/12.5f-k,0.f,1.f);
                         if(fraction>0){
                             float height=std::max(1.f,std::round(fraction*3));
-                            box(left,base-4*k+3-height,2,height,accent);
+                            box(left,base-4*k+3-height,barWidth,height,accent);
                         }
-                        else if(k%2==0)box(left,base-4*k,2,1,0x283844);
+                        else if(k%2==0)box(left,base-4*k,barWidth,1,colors.grid);
                     }
                 }
                 continue;
             }
-            for(int col=0;col<12;col++) for(int row=0;row<4;row++)
-                box(104.f+10*col,base-row*10,2,2,0x344641);
-            int prev=-1;
-            for(int a=60-data.count;a<60;a++){
-                if(h[a]<0){prev=-1;continue;}
-                int level=int(h[a]*.16f+.5f);
-                float top=base-2*level, left=104.f+a*2;
-                box(left,top,2,base+2-top,j==0?0x15372c:j==1?0x1d3333:0x153342);
-                if(prev<0) prev=level;
-                box(left,base-2*std::max(level,prev),2,2.f*(1+abs(level-prev)),accent);
-                prev=level;
+            for(int col=0;col<12;col+=tray.compact?2:1) for(int row=0;row<4;row++)
+                box(chartX+5*pitch*col,base-row*11,2,2,colors.grid);
+            float prev=-1;
+            const int stride=tray.compact?2:1;
+            for(int a=0;a<60;a+=stride){
+                const float sample=tray.compact?peak(a):a>=60-data.count?h[a]:-1;
+                if(sample<0){prev=-1;continue;}
+                // Snap only at the final device resolution, even at low loads.
+                const float top=base-sample*.34f,left=chartX+a*pitch;
+                if(prev<0)prev=top;
+                box(left,top,stride*pitch,base+3-top,colors.fill[j]);
+                box(left,std::min(top,prev),stride*pitch,2.4f+std::abs(top-prev),accent);
+                prev=top;
             }
         }
-        for(int j=0;j<2;j++){
-            float x=24.f+152*j;
-            unsigned accent=j?0x99cebf:pixel::mint;
-            char buf[32];
-            float rate=j?data.up:data.down;
-            const char* units="KB/S";
-            if(!data.connected) strcpy_s(buf,"--");
-            else if(rate>=1.e9f){sprintf_s(buf,"%.1f",rate/1.e9f); units="GB/S";}
-            else if(rate>=1.e6f){sprintf_s(buf,"%.1f",rate/1.e6f); units="MB/S";}
-            else sprintf_s(buf,"%.0f",rate/1000);
-            pixels(j?"^":"v",x,bottom-28,2,accent);
-            pixels(buf,x+20,bottom-28,2,pixel::paper);
-            pixels(units,x+82,bottom-26,1.66667f,pixel::muted);
-        }
+        network(width,bottom);
         if(FAILED(target->EndDraw())) {reset();return;}
         GdiFlush();
         if(!layer.present(window)) reset();
@@ -216,8 +264,9 @@ struct Card {
 static Card card;
 static void syncInteraction(HWND w,bool visible){
     auto& a=card.cat.activity;
-    bool live=visible && tray.companion<2 && !card.cat.demo && !a.preview;
-    a.enable(w,live && tray.follow,live && tray.typing);
+    bool demo=card.cat.demo || a.preview;
+    bool live=visible && tray.companion<2 && !demo;
+    a.enable(w,live && tray.follow,live && tray.typing,live && tray.reactions,visible && demo);
 }
 static void positionCard(HWND w){
     syncInteraction(w,IsWindowVisible(w)!=FALSE);
@@ -253,7 +302,7 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM a,LPARAM b){
     }
     switch(msg){
     case WM_SHOWWINDOW:
-        if(!a)card.cat.activity.preview=0;
+        if(!a){card.cat.activity.preview=0;card.cat.demo=0;KillTimer(w,6);}
         syncInteraction(w,a!=0);
         break;
     case WM_INPUT:{
@@ -306,7 +355,8 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM a,LPARAM b){
     case WM_APP+4:
         card.cat.activity.preview=0;
         KillTimer(w,6);
-        card.cat.demo=a && SetTimer(w,6,80,nullptr)?GetTickCount64():0;
+        card.cat.previewKind=a>=2 && a<2+Reactions::Count?Reactions::Kind(a-2):Reactions::None;
+        card.cat.demo=a && SetTimer(w,6,75,nullptr)?GetTickCount64():0;
         syncInteraction(w,IsWindowVisible(w)!=FALSE);
         InvalidateRect(w,nullptr,FALSE);
         return 0;
@@ -330,7 +380,7 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM a,LPARAM b){
                 if(a==7)card.cat.blinkAt=0;
                 if(a==8)card.cat.twitchAt=0;
             }
-            else if(!IsWindowVisible(w) || GetTickCount64()-card.cat.demo>=Companion::previewMs){
+            else if(!IsWindowVisible(w) || GetTickCount64()-card.cat.demo>=card.cat.demoDuration()){
                 card.cat.demo=0;
                 syncInteraction(w,IsWindowVisible(w)!=FALSE);
                 KillTimer(w,6);

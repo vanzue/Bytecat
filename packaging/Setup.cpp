@@ -1,4 +1,4 @@
-﻿#define UNICODE
+#define UNICODE
 #define _UNICODE
 #include <windows.h>
 #include <commctrl.h>
@@ -58,17 +58,23 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,LPWSTR args,int){
     CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
     PWSTR base=nullptr;
     if(FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&base)))return ERROR_PATH_NOT_FOUND;
+#ifdef _M_ARM64
+    auto folder=wstring(base)+L"\\Programs\\Bytecat ARM64";
+    constexpr auto product=L"{7DF62087-4889-4809-AA63-48077259225D}";
+#else
     auto folder=wstring(base)+L"\\Programs\\Bytecat";
-    CoTaskMemFree(base);
     constexpr auto product=L"{564CBC2F-E31D-4057-A02E-5741DFC1938C}";
+#endif
+    CoTaskMemFree(base);
     wchar_t version[64]{};
     DWORD length=64;
     bool installed=MsiQueryProductStateW(product)==INSTALLSTATE_DEFAULT;
     bool upgrade=installed && MsiGetProductInfoW(product,INSTALLPROPERTY_VERSIONSTRING,version,&length)==ERROR_SUCCESS
-                 && wcscmp(version,L"0.14.0")==0;
+                 && (wcscmp(version,L"0.14.0")==0 || wcscmp(version,L"0.14.1")==0 ||
+                     wcscmp(version,L"0.15.0")==0 || wcscmp(version,L"0.15.1")==0);
     if(!installed || upgrade){
         auto info=L"Install for your account and add Bytecat to the Start menu.\n\n"+folder+L"\n\nIf Bytecat is running, exit it from the system tray first.";
-        if(!ask(upgrade?L"Update Bytecat to 0.14.1":L"Install Bytecat 0.14.1",info.c_str(),upgrade?L"Update":L"Install",L"Cancel"))return ERROR_INSTALL_USEREXIT;
+        if(!ask(upgrade?L"Update Bytecat to 0.16.0":L"Install Bytecat 0.16.0",info.c_str(),upgrade?L"Update":L"Install",L"Cancel"))return ERROR_INSTALL_USEREXIT;
         UINT code=unpack(false,upgrade);
         if(code==ERROR_SUCCESS_REBOOT_REQUIRED){
             MessageBoxW(nullptr,L"Restart Windows to finish installation.",L"Bytecat Setup",MB_OK);
@@ -85,4 +91,3 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,LPWSTR args,int){
     CoUninitialize();
     return 0;
 }
-

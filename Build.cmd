@@ -6,10 +6,17 @@ for %%F in (CPU RAM GPU) do if not exist "build\%%F.pixel" copy /y "assets\%%F.p
 if not exist obj mkdir obj
 if /i "%~1"=="Preview" goto preview
 if /i not "%~1"=="Host" goto usage
-if /i "%VSCMD_ARG_TGT_ARCH%"=="x64" goto compile
+set "TARGET=x64"
+set "HOST_EXE=build\Bytecat-0.16.0.exe"
+if /i "%~2"=="arm64" (
+ set "TARGET=arm64"
+ set "HOST_EXE=build\Bytecat-0.16.0-arm64.exe"
+)
+if /i "%VSCMD_ARG_TGT_ARCH%"=="%TARGET%" goto compile
 for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set "TOOLS_ROOT=%%i"
-if defined TOOLS_ROOT call "%TOOLS_ROOT%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 -no_logo
+if defined TOOLS_ROOT call "%TOOLS_ROOT%\Common7\Tools\VsDevCmd.bat" -arch=%TARGET% -host_arch=x64 -no_logo
 :compile
+if /i not "%VSCMD_ARG_TGT_ARCH%"=="%TARGET%" goto failure
 where cl.exe >nul 2>&1
 if errorlevel 1 (
  echo Run in x64 Developer PowerShell with MSVC and Windows 11 SDK installed.
@@ -18,7 +25,7 @@ if errorlevel 1 (
 if /i "%~2"=="--test" goto testhost
 rc.exe /nologo /i packaging /fo obj\Bytecat.res packaging\Bytecat.rc
 if errorlevel 1 goto failure
-cl.exe /nologo /std:c++20 /utf-8 /O2 /EHsc /W4 /MT /Fo:obj\Main.obj /Fe:build\Bytecat-0.14.1.exe host\Main.cpp obj\Bytecat.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib d2d1.lib shell32.lib dwmapi.lib iphlpapi.lib pdh.lib shcore.lib dxcore.lib
+cl.exe /nologo /std:c++20 /utf-8 /O2 /EHsc /W4 /MT /Fo:obj\Main.obj /Fe:%HOST_EXE% host\Main.cpp obj\Bytecat.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib d2d1.lib shell32.lib dwmapi.lib iphlpapi.lib pdh.lib shcore.lib dxcore.lib
 if errorlevel 1 goto failure
 goto success
 :testhost

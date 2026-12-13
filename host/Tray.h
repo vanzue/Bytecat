@@ -1,6 +1,7 @@
 ﻿#include "Placement.h"
 #pragma once
 #include "Sprites.h"
+#include "Reactions.h"
 struct Tray : Placement {
     Sprites sprites;
     static constexpr UINT callback=WM_APP+1, reveal=WM_APP+2;
@@ -102,6 +103,13 @@ struct Tray : Placement {
             AppendMenuW(face,MF_SEPARATOR,0,nullptr);
             AppendMenuW(face,follow?MF_CHECKED:MF_STRING,454,L"Follow Mouse Movement");
             AppendMenuW(face,typing?MF_CHECKED:MF_STRING,455,L"Tap Paws While Typing");
+            AppendMenuW(face,reactions?MF_CHECKED:MF_STRING,456,L"Play Special Reactions");
+            AppendMenuW(face,MF_SEPARATOR,0,nullptr);
+            if(auto previews=CreatePopupMenu()){
+                for(int i=0;i<Reactions::Count;i++)
+                    AppendMenuW(previews,MF_STRING,460+i,Reactions::scenes[i].name);
+                AppendMenuW(face,MF_POPUP,reinterpret_cast<UINT_PTR>(previews),L"Preview Special Reaction");
+            }
             AppendMenuW(face,MF_STRING,9,L"Preview Mouse and Keyboard Reactions (8 s)");
             AppendMenuW(face,MF_STRING,8,L"A Day with Bytecat (16 s)");
             AppendMenuW(m,MF_POPUP,reinterpret_cast<UINT_PTR>(face),L"Companion");
@@ -126,6 +134,9 @@ struct Tray : Placement {
         DestroyMenu(m);
         PostMessageW(w,WM_NULL,0,0);
         if(action>=450 && action<=453)SendMessageW(w,WM_APP+4,0,0);
+        if(action>=460 && action<460+Reactions::Count){
+            show(w);SendMessageW(w,WM_APP+4,2+action-460,0);
+        }
         if(change(action,list))commit(w);
         if(action>=300 && action<=336 && action%10<=Sprites::Matrix){
             sprites.select((action-300)/10,action%10);

@@ -4,7 +4,78 @@
 #include <vector>
 #include <cmath>
 
+static bool testReactions(){
+    using R=Reactions;
+    Interaction input;
+    auto& r=input.reactions;
+    r.configure(true,true,true);
+    for(int i=0;i<11;i++)input.tap(1000+i*150);
+    if(r.pose(2500).kind!=R::None)return false;
+    input.tap(2650);
+    if(r.pose(2650).kind!=R::Fast || r.pose(5050).kind!=R::None)return false;
+    for(int i=0;i<12;i++)input.tap(6000+i*150);
+    if(r.pose(7650).kind!=R::None)return false; // cooldown
+    r.sample(15649,12,7999);
+    if(r.pose(15649).kind!=R::None)return false;
+    r.sample(15650,12,8000);
+    if(r.pose(15650).kind!=R::Stretch)return false;
+    r.configure(true,true,false);
+    if(r.pose(15651).kind!=R::None || r.stretchDue)return false;
+    input.move({0,0},20000);
+    for(int i=0;i<10;i++)input.move({i%2?15:0,0},20100+i*100);
+    for(int i=0;i<4;i++)input.move({i%2?0:32,0},21500+i*225);
+    if(r.pose(22175).kind!=R::None)return false;
+    input.move({32,0},22400);
+    if(r.pose(22400).kind!=R::Stars)return false;
+    r.configure(false,false,false);
+    if(r.pose(22401).kind!=R::None)return false;
+    r.configure(true,false,false);
+    for(int i=0;i<=1200;i++)r.sample(23000+i*1000,22,0);
+    if(r.pose(1223000).kind!=R::None)return false;
+    r.sample(1224000,23,0);
+    if(r.pose(1224000).kind!=R::Yawn)return false;
+    for(int i=1202;i<=3000;i++)r.sample(23000+i*1000,0,0);
+    if(r.pose(3023000).kind!=R::None)return false;
+    r.sample(3024000,0,3000);
+    if(r.pose(3024000).kind!=R::Coffee)return false;
+    r.sample(3621000,0,600000);
+    r.sample(3622000,0,0);
+    if(r.pose(3622000).kind!=R::Wave)return false;
+    r.sample(3626000,0,0);
+    if(r.pose(3626000).kind!=R::None || r.active>1000)return false;
+
+    // Per-scene FNV digests from Companion-Studio.html without the separate sky.
+    constexpr unsigned reference[][R::Count]={
+        {0xd70fd40fu,0x848d8548u,0xf03c0bf1u,0x8ae05afdu,0xe71ef45du,0xe5c94804u},
+        {0x18c70b31u,0xb55916c0u,0xc2376a83u,0xec18f7fcu,0x7d872497u,0x10a9ea99u},
+        {0xf26ac7fau,0xce8a4cdcu,0x3bf6f60du,0x33e0d3ccu,0xe3a9bec5u,0x73dd020au}
+    };
+    int frames=0;
+    for(int theme=0;theme<3;theme++)for(int scene=0;scene<R::Count;scene++){
+        unsigned hash=2166136261u;
+        for(unsigned ms=0;ms<R::scenes[scene].duration;ms+=75){
+            unsigned pixels[46*17]{};
+            bool clipped=false;
+            Companion::paint({Companion::Alert,Companion::Day,0,false,false},1,
+                [&](int x,int y,unsigned c){
+                    if(unsigned(x)>=46 || unsigned(y)>=17)clipped=true;
+                    else pixels[y*46+x]=c;
+                },{},pixel::themes[theme].palette,R::frame(R::Kind(scene),ms));
+            if(clipped)return false;
+            for(auto c:pixels)hash=(hash^c)*16777619u;
+            ++frames;
+        }
+        if(hash!=reference[theme][scene]){
+            printf("pixel mismatch theme=%d scene=%d hash=%x\n",theme,scene,hash);
+            return false;
+        }
+    }
+    printf("6 reactions and cooldowns, %d frames matched across 3 themes\n",frames);
+    return true;
+}
+
 int main(int argc,char** argv){
+    if(!testReactions())return 66;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if(!card.init()) return 1;
     Interaction probe;
@@ -40,21 +111,21 @@ int main(int argc,char** argv){
     printf("8 moods, 4 modes passed\n");
     RECT area{-2560,40,0,1400};
     int cases=0;
-    for(int dpi:{96,120,144,168,192})for(int c=0;c<4;c++)
+    for(bool compact:{false,true})for(int dpi:{96,120,144,168,192})for(int c=0;c<4;c++)
     for(int scale:Placement::sizes)for(int margin:Placement::margins){
         Placement p;
-        p.corner=c;p.scale=scale;p.margin=margin;
+        p.compact=compact;p.corner=c;p.scale=scale;p.margin=margin;
         auto r=p.bounds(area,dpi);
         int gap=MulDiv(margin,dpi,96);
         if(((c&1)?area.right-r.right:r.left-area.left)!=gap ||
            ((c&2)?area.bottom-r.bottom:r.top-area.top)!=gap ||
-           r.right-r.left!=MulDiv(40*scale,dpi,96) ||
-           r.bottom-r.top!=MulDiv(38*scale,dpi,96))return 24;
+           r.right-r.left!=MulDiv((compact?34:40)*scale,dpi,96) ||
+           r.bottom-r.top!=MulDiv((compact?28:38)*scale,dpi,96))return 24;
         ++cases;
     }
     Placement cfg;
     auto displays=cfg.displays();
-    for(int command:{2,6,185,403,414,424,192,501})cfg.change(command,displays);
+    for(int command:{2,6,185,403,414,424,192,501,431,441,442,444,456})cfg.change(command,displays);
     wchar_t cwd[MAX_PATH]{};
     GetCurrentDirectoryW(MAX_PATH,cwd);
     auto fileName=std::wstring(cwd)+L"\\obj\\roundtrip.ini";
@@ -62,8 +133,20 @@ int main(int argc,char** argv){
     Placement copy;
     copy.load(fileName);
     if(copy.pass || copy.pinned || copy.corner!=3 || copy.scale!=10 || copy.margin!=32 ||
-       copy.opacity!=92 || copy.device!=displays[0].name)return 26;
+       copy.opacity!=92 || copy.device!=displays[0].name || copy.theme!=1 || !copy.compact)return 26;
+    cfg.change(432,displays);
+    cfg.save(fileName);
+    copy.load(fileName);
+    if(copy.theme!=2 || copy.reactions)return 64;
+    if(!copy.chart(0) || copy.chart(1) || !copy.chart(2) || copy.chart(3) || copy.designHeight()!=264)return 61;
+    copy.updateRows(false,false,true);
+    if(copy.designHeight()!=172)return 62;
     copy.change(7,displays);
+    if(copy.theme!=0 || copy.compact || copy.rows!=2 || copy.compactCharts || !copy.reactions)return 56;
+    char rate[32];
+    if(strcmp(Card::formatRate(999900,true,rate),"MB/S") || strcmp(rate,"1.0"))return 57;
+    if(strcmp(Card::formatRate(123400000,true,rate),"MB/S") || strcmp(rate,"123"))return 58;
+    if(strcmp(Card::formatRate(0,false,rate),"KB/S") || strcmp(rate,"--"))return 59;
     if(!copy.pass || !copy.pinned || copy.scale!=6 || copy.margin!=16 || copy.corner!=1)return 27;
     printf("geometry=%d settings roundtrip passed\n",cases);
     PDH_FMT_COUNTERVALUE_ITEM_W metrics[4]{};
@@ -255,8 +338,28 @@ int main(int argc,char** argv){
     printf("tray added=%d hotkey registered=%d\n",tray.added,tray.shortcut);
     ShowWindow(test,SW_SHOWNOACTIVATE);
     printf("motion=%d typing=%d\n",card.cat.activity.tracking,card.cat.activity.keyboard);
+    auto& input=card.cat.activity;
+    input.enable(test,false,false,true,false);
+    if(input.ticking)return 69;
+    auto now=GetTickCount64();
+    input.reactions.sample(now,12,600000);
+    input.reactions.sample(now+1000,12,0);
+    input.refresh(test,now+1000);
+    if(!input.ticking || input.shownReaction.kind!=Reactions::Wave)return 70;
+    input.refresh(test,now+5000);
+    if(input.ticking)return 71;
+    syncInteraction(test,true);
+    for(int scene=0;scene<Reactions::Count;scene++){
+        SendMessageW(test,WM_APP+4,scene+2,0);
+        if(card.cat.reaction(GetTickCount64()).kind!=scene || card.cat.activity.ticking)return 67;
+        card.render(test);
+        card.cat.demo-=card.cat.demoDuration();
+        SendMessageW(test,WM_TIMER,6,0);
+        if(card.cat.demo || !card.cat.activity.ticking)return 68;
+    }
+    SendMessageW(test,WM_APP+4,2,0);
     ShowWindow(test,SW_HIDE);
-    if(card.cat.activity.keyboard || card.cat.activity.tracking)return 50;
+    if(card.cat.demo || card.cat.activity.ticking || card.cat.activity.keyboard || card.cat.activity.tracking)return 50;
     ShowWindow(test,SW_SHOWNOACTIVATE);
     printf("Ctrl+Alt+P registered=%d\n",tray.passKey);
     if(SendMessageW(test,WM_MOUSEACTIVATE,0,0)!=MA_NOACTIVATE)return 28;
@@ -272,9 +375,33 @@ int main(int argc,char** argv){
     if(!tray.updateRows(true,true) || tray.rows!=4)return 52;
     for(int i=0;i<14;i++)if(tray.updateRows(false,false))return 53;
     if(!tray.updateRows(false,false) || tray.rows!=2)return 54;
-    for(int rows:{2,3,4}){
+    const bool themes=argc>1 && !strcmp(argv[1],"--themes");
+    if(themes){
+        card.data.count=60;
+        card.data.connected=true;
+        card.data.down=12700000;
+        card.data.up=836000;
+        card.cat.mood=Companion::Alert;
+        card.cat.sky=Companion::Night;
+        for(int n=0;n<60;n++){
+            card.data.history[0][n]=float((n*11)%7+2+(n%13==0?15:0));
+            card.data.history[1][n]=float(40+n/7);
+            card.data.history[2][n]=float(20+(n*13)%19+(n>22 && n<39?37:0));
+            card.data.history[3][n]=float(14+n/5);
+        }
+        card.data.history[0].back()=6;
+        card.data.history[2].back()=36;
+        tray.opacity=82;
+    }
+    int layouts=0;
+    for(int theme=0;theme<Placement::themeCount;theme++)for(int layout:{0,1,2})for(int rows:{2,3,4}){
+    tray.change(430+theme,displays);
+    if(&card.palette()!=&pixel::themes[theme].palette)return 65;
+    tray.compact=layout!=0;
+    tray.compactCharts=layout==2?5:0;
     tray.updateRows(rows>=3,rows==4,true);
-    if(tray.rows!=rows || tray.designHeight()!=192+56*(rows-2))return 55;
+    const int extra=layout==2?(rows==2?20:40):0;
+    if(tray.rows!=rows || tray.designHeight()!=80+(tray.compact?36:56)*rows+extra)return 55;
     for(int size:Placement::sizes){
         tray.scale=size;
         for(int c=0;c<4;c++){
@@ -284,10 +411,35 @@ int main(int argc,char** argv){
             RECT r{},goal=tray.current();
             GetWindowRect(test,&r);
             if(!card.target || !EqualRect(&r,&goal) || card.layer.size.cx!=r.right-r.left || card.layer.size.cy!=r.bottom-r.top)return 32;
+            ++layouts;
+            if(themes && c==0 && rows==4){
+                auto saveFrame=[&](const char* name){
+                    if(fopen_s(&file,name,"wb"))return false;
+                    auto dim=card.layer.size;
+                    fwrite(&dim,sizeof(dim),1,file);
+                    fwrite(card.layer.bytes,4,dim.cx*dim.cy,file);
+                    return fclose(file)==0;
+                };
+                char path[80];
+                sprintf_s(path,"obj/theme-%d-%d-%d.bin",theme,layout,size);
+                if(!saveFrame(path))return 60;
+                if(size==5){
+                    const auto saved=card.data.history;
+                    for(auto& history:card.data.history)history.back()=100;
+                    tray.opacity=65;
+                    card.data.connected=false;
+                    card.render(test);
+                    sprintf_s(path,"obj/limit-%d-%d.bin",theme,layout);
+                    if(!saveFrame(path))return 63;
+                    card.data.history=saved;
+                    card.data.connected=true;
+                    tray.opacity=82;
+                }
+            }
         }
     }
     }
-    printf("72 adaptive window layouts and counter recovery passed\n");
+    printf("%d adaptive window layouts and counter recovery passed\n",layouts);
     if(tray.shortcut || tray.added){
         SendMessageW(test,WM_KEYDOWN,VK_ESCAPE,0);
         if(IsWindowVisible(test)) return 10;

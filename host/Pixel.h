@@ -3,6 +3,25 @@
 #include <shellapi.h>
 namespace pixel {
 constexpr unsigned ink=0x090e11, paper=0xe1ebe9, mint=0x76efb2, muted=0x94aba8, line=0x344540;
+struct Palette {
+    unsigned background, text, secondary, border, divider, grid, empty, partial;
+    unsigned accent[4], fill[3];
+};
+constexpr Palette terminal{
+    ink,0xf3fbf9,0xc1d6d1,0x89b3a4,0x506e66,0x39514a,0x30434c,0x70919f,
+    {mint,0xade2d3,0x93dcf6,0xb4c7e4},{0x15372c,0x1d3838,0x153342}
+};
+constexpr Palette midnight{
+    0x0c1024,0xf7f7ff,0xd0d7fa,0x929cd4,0x505889,0x384269,0x30365d,0x8289bd,
+    {0x95caff,0x90e6ef,0xbfaaff,0xe5baff},{0x1d375d,0x193b52,0x352956}
+};
+constexpr Palette ember{
+    0x20140f,0xfff3df,0xefd5b9,0xd5a880,0x855b42,0x604334,0x54392e,0xb68168,
+    {0xffb36e,0xffdc93,0xff9c83,0xeeb3aa},{0x59331c,0x4b3820,0x552a22}
+};
+// The order is persisted in sprites.ini. Append new themes to retain existing choices.
+struct Theme { const wchar_t* name; const Palette& palette; };
+constexpr Theme themes[]={{L"Terminal",terminal},{L"Midnight",midnight},{L"Ember",ember}};
 constexpr const char* cat[]={
 "................",
 ".oo..........oo.",
@@ -20,8 +39,8 @@ constexpr const char* cat[]={
 "................",
 "................",
 "................"};
-constexpr unsigned color(char ch){
-    return ch=='#'?ink:ch=='o'?0x9bb9b0:ch=='p'?mint:paper;
+constexpr unsigned color(char ch,const Palette& colors=terminal){
+    return ch=='#'?colors.background:ch=='o'?colors.secondary:ch=='p'?colors.accent[0]:colors.text;
 }
 }
 #include "Runner.h"
