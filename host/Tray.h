@@ -104,6 +104,7 @@ struct Tray : Placement {
             AppendMenuW(face,follow?MF_CHECKED:MF_STRING,454,L"Follow Mouse Movement");
             AppendMenuW(face,typing?MF_CHECKED:MF_STRING,455,L"Tap Paws While Typing");
             AppendMenuW(face,reactions?MF_CHECKED:MF_STRING,456,L"Play Special Reactions");
+            AppendMenuW(face,sing?MF_CHECKED:MF_STRING,457,L"Sing Along with Media");
             AppendMenuW(face,MF_SEPARATOR,0,nullptr);
             if(auto previews=CreatePopupMenu()){
                 for(int i=0;i<Reactions::Count;i++)
@@ -138,7 +139,7 @@ struct Tray : Placement {
             show(w);SendMessageW(w,WM_APP+4,2+action-460,0);
         }
         if(change(action,list))commit(w);
-        if(action>=300 && action<=336 && action%10<=Sprites::Matrix){
+        if(action>=300 && action<=330+Sprites::Stack && action%10<=Sprites::Stack){
             sprites.select((action-300)/10,action%10);
             SendMessageW(w,WM_APP+3,0,0);
             InvalidateRect(w,nullptr,FALSE);

@@ -51,7 +51,7 @@ struct Companion {
         if(now>=blinkAt+180)blinkAt=now+5000+(now%6)*1000;
         if(now>=twitchAt+300)twitchAt=now+13000+(now%8)*1000;
     }
-    void sample(HWND w, const auto& data,int mode){
+    void sample(HWND w, const auto& data,int mode,bool playing=false){
         SYSTEMTIME local{};GetLocalTime(&local);
         LASTINPUTINFO info{sizeof(info),0};
         bool hasIdle=GetLastInputInfo(&info)!=FALSE;
@@ -62,7 +62,9 @@ struct Companion {
                 data.history[1].back(),data.history[3].back());
         // Schedule only the end of brief gestures; the existing one-second tick starts them.
         if(!IsWindowVisible(w) || mode>=2 || demo)return;
+        if(data.count)activity.reactions.pressure(now,data.history[1].back(),data.history[3].back());
         if(hasIdle)activity.reactions.sample(now,local.wHour,idle);
+        activity.reactions.media(now,playing);
         activity.refresh(w,now);
         if(reaction(now).kind!=Reactions::None)return;
         if(now+1000>=blinkAt && now<blinkAt){blinkAt=now;SetTimer(w,7,145,nullptr);}

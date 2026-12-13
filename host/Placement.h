@@ -38,7 +38,7 @@ struct Placement {
     static constexpr int margins[]={0,8,16,24,32};
     static constexpr int levels[]={65,82,92,100};
     int companion=0, corner=1, scale=6, margin=16, opacity=82;
-    bool pinned=true, pass=true, follow=true, typing=true, reactions=true;
+    bool pinned=true, pass=true, follow=true, typing=true, reactions=true, sing=true;
     std::wstring device; // Empty follows the primary display.
 
     struct Display { std::wstring name; RECT work; UINT dpi; bool primary; };
@@ -107,6 +107,7 @@ struct Placement {
         follow=read(L"FollowMouse",1)!=0;
         typing=read(L"Typing",1)!=0;
         reactions=read(L"Reactions",1)!=0;
+        sing=read(L"Sing",1)!=0;
         pinned=read(L"Pinned",1)!=0;
         pass=read(L"ClickThrough",1)!=0;
         wchar_t name[CCHDEVICENAME]{};
@@ -120,6 +121,7 @@ struct Placement {
         };
         write(L"FollowMouse",follow);write(L"Typing",typing);
         write(L"Reactions",reactions);
+        write(L"Sing",sing);
         write(L"Companion",companion);
         write(L"Theme",theme);
         write(L"Compact",compact);
@@ -174,6 +176,7 @@ struct Placement {
         else if(id==454)follow=!follow;
         else if(id==455)typing=!typing;
         else if(id==456)reactions=!reactions;
+        else if(id==457)sing=!sing;
         else if(id==6)pass=!pass;
         else if(id==7){
             Placement defaults;

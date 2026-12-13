@@ -3,8 +3,57 @@
 #include <thread>
 #include <vector>
 #include <cmath>
+#include <SystemMediaTransportControlsInterop.h>
 
-static bool testReactions(){
+// Opt-in integration test. Publish a temporary, silent session belonging to
+// the test window. Never touch another player's transport controls.
+static int mediaTest(){
+    using namespace ABI::Windows::Media;
+    auto waitFor=[](bool expected){
+        for(int i=0;i<60;i++){
+            auto now=GetTickCount64();
+            bool playing=media.poll(now);
+            if(media.manager && playing==expected)return true;
+            if(media.retryAt>now)return false;
+            MSG msg{};
+            while(PeekMessageW(&msg,nullptr,0,0,PM_REMOVE))DispatchMessageW(&msg);
+            Sleep(50);
+        }
+        return false;
+    };
+    if(!waitFor(false)){
+        puts(media.manager?"Another session is playing, skipping silent test":"Session manager unavailable");
+        media.stop();return 73;
+    }
+    int result=[](auto& wait){
+        ComPtr<ISystemMediaTransportControlsInterop> factory;
+        ComPtr<ISystemMediaTransportControls> ctl;
+        auto id=Microsoft::WRL::Wrappers::HStringReference(RuntimeClass_Windows_Media_SystemMediaTransportControls);
+        if(FAILED(RoGetActivationFactory(id.Get(),IID_PPV_ARGS(&factory))))return 74;
+        HWND w=CreateWindowExW(0,L"STATIC",L"Bytecat playback test",WS_POPUP,0,0,10,10,nullptr,nullptr,GetModuleHandle(nullptr),nullptr);
+        if(!w)return 75;
+        int code=76;
+        if(SUCCEEDED(factory->GetForWindow(w,IID_PPV_ARGS(&ctl))) && ctl){
+            ctl->put_IsEnabled(true);
+            ctl->put_IsPlayEnabled(true);
+            ctl->put_IsPauseEnabled(true);
+            ctl->put_PlaybackStatus(MediaPlaybackStatus_Playing);
+            bool started=wait(true);
+            ctl->put_PlaybackStatus(MediaPlaybackStatus_Paused);
+            bool paused=wait(false);
+            printf("Windows media observed playing=%d paused=%d\n",started,paused);
+            code=started && paused?0:77;
+            ctl->put_IsEnabled(false);
+            ctl.Reset();
+        }
+        DestroyWindow(w);
+        return code;
+    }(waitFor);
+    media.stop();
+    return result;
+}
+
+static bool testReactions(bool exportFrames){
     using R=Reactions;
     Interaction input;
     auto& r=input.reactions;
@@ -44,13 +93,53 @@ static bool testReactions(){
     r.sample(3626000,0,0);
     if(r.pose(3626000).kind!=R::None || r.active>1000)return false;
 
-    // Per-scene FNV digests from Companion-Studio.html without the separate sky.
+    R alerts;
+    alerts.configure(true,false,false);
+    alerts.pressure(1000,89.99f,-1);
+    if(alerts.pose(1000).kind!=R::None)return false;
+    alerts.media(1100,true);
+    if(alerts.pose(1100).kind!=R::Sing)return false;
+    alerts.pressure(1200,90,-1);
+    if(alerts.pose(1200).kind!=R::RamSpill)return false;
+    alerts.pressure(33000,88,40);
+    alerts.pressure(34000,91,40);
+    if(alerts.pose(34000).kind!=R::None)return false;
+    alerts.pressure(35000,84,90);
+    if(alerts.pose(35000).kind!=R::VramSpill)return false;
+    alerts.pressure(70000,84,-1);
+    alerts.pressure(71000,84,95);
+    if(alerts.pose(71000).kind!=R::None)return false;
+    alerts.pressure(72000,90,50);
+    if(alerts.pose(72000).kind!=R::RamSpill)return false;
+    alerts.pressure(76000,40,50);
+    alerts.media(76000,true);
+    if(alerts.pose(76000).kind!=R::Sing)return false;
+    alerts.media(77000,false);
+    if(alerts.pose(77000).kind!=R::None)return false;
+    alerts.media(78000,true);
+    if(alerts.pose(78000).kind!=R::Sing)return false;
+    alerts.media(85000,true);
+    if(alerts.pose(85000).kind!=R::None)return false;
+    alerts.media(108000,true);
+    if(alerts.pose(108000).kind!=R::Sing)return false;
+    alerts.play(R::Fast,108100);
+    alerts.pressure(108200,91,95);
+    if(alerts.pose(108200).kind!=R::VramSpill)return false;
+    alerts.pressure(114000,91,95);
+    if(alerts.pose(114000).kind!=R::None)return false;
+    alerts.configure(false,false,false);
+    alerts.pressure(120000,100,100);
+    alerts.media(120000,true);
+    if(alerts.pose(120000).kind!=R::None)return false;
+    // Per-scene FNV digests of the original six from Companion-Studio.html.
     constexpr unsigned reference[][R::Count]={
-        {0xd70fd40fu,0x848d8548u,0xf03c0bf1u,0x8ae05afdu,0xe71ef45du,0xe5c94804u},
-        {0x18c70b31u,0xb55916c0u,0xc2376a83u,0xec18f7fcu,0x7d872497u,0x10a9ea99u},
-        {0xf26ac7fau,0xce8a4cdcu,0x3bf6f60du,0x33e0d3ccu,0xe3a9bec5u,0x73dd020au}
+        {0xd70fd40fu,0x848d8548u,0xf03c0bf1u,0xfc46319du,0xe71ef45du,0xe5c94804u,0x8a39d904u,0x5b9cb36eu,0x5383bf4au},
+        {0x18c70b31u,0xb55916c0u,0xc2376a83u,0xec18f7fcu,0x7d872497u,0x10a9ea99u,0xbc409990u,0xeeca8d5du,0x8e24fcfau},
+        {0xf26ac7fau,0xce8a4cdcu,0x3bf6f60du,0x33e0d3ccu,0xe3a9bec5u,0x73dd020au,0xa64daf6au,0x109bc08bu,0x7fdff896u}
     };
     int frames=0;
+    FILE* stream=nullptr;
+    if(exportFrames && fopen_s(&stream,"obj/reactions.bin","wb"))return false;
     for(int theme=0;theme<3;theme++)for(int scene=0;scene<R::Count;scene++){
         unsigned hash=2166136261u;
         for(unsigned ms=0;ms<R::scenes[scene].duration;ms+=75){
@@ -62,6 +151,7 @@ static bool testReactions(){
                     else pixels[y*46+x]=c;
                 },{},pixel::themes[theme].palette,R::frame(R::Kind(scene),ms));
             if(clipped)return false;
+            if(stream && theme==0 && scene>=R::RamSpill)fwrite(pixels,sizeof(pixels),1,stream);
             for(auto c:pixels)hash=(hash^c)*16777619u;
             ++frames;
         }
@@ -70,12 +160,14 @@ static bool testReactions(){
             return false;
         }
     }
-    printf("6 reactions and cooldowns, %d frames matched across 3 themes\n",frames);
+    if(stream)fclose(stream);
+    printf("9 reactions and cooldowns, %d frames checked across 3 themes\n",frames);
     return true;
 }
 
 int main(int argc,char** argv){
-    if(!testReactions())return 66;
+    if(argc>1 && !strcmp(argv[1],"--media"))return mediaTest();
+    if(!testReactions(argc>1 && !strcmp(argv[1],"--themes")))return 66;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if(!card.init()) return 1;
     Interaction probe;
@@ -125,7 +217,7 @@ int main(int argc,char** argv){
     }
     Placement cfg;
     auto displays=cfg.displays();
-    for(int command:{2,6,185,403,414,424,192,501,431,441,442,444,456})cfg.change(command,displays);
+    for(int command:{2,6,185,403,414,424,192,501,431,441,442,444,456,457})cfg.change(command,displays);
     wchar_t cwd[MAX_PATH]{};
     GetCurrentDirectoryW(MAX_PATH,cwd);
     auto fileName=std::wstring(cwd)+L"\\obj\\roundtrip.ini";
@@ -137,7 +229,7 @@ int main(int argc,char** argv){
     cfg.change(432,displays);
     cfg.save(fileName);
     copy.load(fileName);
-    if(copy.theme!=2 || copy.reactions)return 64;
+    if(copy.theme!=2 || copy.reactions || copy.sing)return 64;
     if(!copy.chart(0) || copy.chart(1) || !copy.chart(2) || copy.chart(3) || copy.designHeight()!=264)return 61;
     copy.updateRows(false,false,true);
     if(copy.designHeight()!=172)return 62;
@@ -156,7 +248,7 @@ int main(int argc,char** argv){
     if(GpuMeter::busiest(metrics,4)!=41 || GpuMeter::busiest(nullptr,0)!=-1)return 21;
     tray.sprites.refresh();
     for(int j=0;j<4;j++){
-        for(int v=0;v<=Sprites::Matrix;v++){
+        for(int v=0;v<=Sprites::Stack;v++){
             tray.sprites.select(j,v);
             int painted=0;
             auto cb=[&](int,int,int,int,unsigned){painted++;};
@@ -168,10 +260,19 @@ int main(int argc,char** argv){
         tray.sprites.select(j,Sprites::defaults[j]);
     }
     for(int pct:{0,25,50,75,100}){
+        tray.sprites.select(3,Sprites::Stack);
+        int litPixels=0;
+        tray.sprites.paint(3,float(pct),0,0x91a8c0,[&](int x,int y,int w,int h,unsigned c){
+            if(x<0 || y<0 || x+w>16 || y+h>16)litPixels=-1000;
+            if(h==2 && c==0x91a8c0)litPixels++;
+        });
+        if(litPixels!=pct*24/100)return 72;
+        tray.sprites.select(3,Sprites::Matrix);
         int lit=0, cells=0;
         tray.sprites.paint(3,float(pct),0,0x91a8c0,[&](int,int,int,int,unsigned c){++cells;lit+=c==0x91a8c0;});
         if(cells!=36 || lit!=pct*36/100)return 41;
     }
+    tray.sprites.select(3,Sprites::defaults[3]);
     bool preview=argc>1 && !strcmp(argv[1],"--faces");
     if(preview)tray.scale=5;
     auto initial=tray.current();

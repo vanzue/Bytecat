@@ -13,7 +13,10 @@ struct ReactionArt {
     bool spin()const{return kind==Reactions::Stars && span(620,1710);}
     bool coffee()const{return kind==Reactions::Coffee && span(280,4100);}
     bool wave()const{return kind==Reactions::Wave && ms<3270;}
-    bool coversSky()const{return spin() || coffee() || wave();}
+    bool spill()const{return Reactions::overflow(kind);}
+    bool song()const{return kind==Reactions::Sing && ms<4800;}
+    bool coversSky()const{return spin() || coffee() || wave() ||
+        (spill() && span(525,2700)) || (song() && ms>=300);}
 
     void paint(const pixel::Palette& palette,auto& plot)const{
         const auto bg=palette.background,white=palette.text,rim=palette.secondary,
@@ -43,15 +46,17 @@ struct ReactionArt {
         bool fast=kind==Reactions::Fast && ms<2110;
         bool stretch=kind==Reactions::Stretch && ms<2550;
         bool yawn=kind==Reactions::Yawn && ms<3030;
+        const auto bits=kind==Reactions::RamSpill?honey:rose;
+        const int beat=int(ms/150)%4;
         int x=19,y=1,dx=0,dy=0,paw=0,ear=0;
         enum { Round,Shut,Happy,Sleepy,Spiral,Heart,Focused } eyes=Round;
-        enum { Smile,Line,Open,Yawning } mouth=Smile;
+        enum { Smile,Line,Open,Yawning,Spout,Chirp } mouth=Smile;
         bool blush=false;
         double lift=0;
         if(fast){
-            int beat=int(ms)/(ms<360?180:100);
-            paw=ms<1800?(beat%2?1:-1):ms>1930?1:0;
-            y=beat%2;dy=1;eyes=ms<430?Round:Focused;mouth=Line;
+            int tap=int(ms)/(ms<360?180:100);
+            paw=ms<1800?(tap%2?1:-1):ms>1930?1:0;
+            y=tap%2;dy=1;eyes=ms<430?Round:Focused;mouth=Line;
             if(span(520,1770))ear=3;
         }
         if(stretch){
@@ -89,6 +94,27 @@ struct ReactionArt {
             if(span(2500,3160)){eyes=Heart;blush=true;}
         }
 
+        if(spill()){
+            // Puff up, lean into the burst, then glance down at the mess.
+            ear=span(300,2175)?3:0;
+            if(ms<600){
+                y=ms<300?1:0;eyes=ms<300?Round:Shut;mouth=Line;
+            }else if(ms<1950){
+                x=16+beat%2;y=beat/2;eyes=Focused;mouth=Spout;
+            }else if(ms<2700){
+                y=2;eyes=ms<2175?Shut:Round;dx=-2;dy=1;mouth=Line;
+            }else if(ms<3000)eyes=Shut;
+        }
+        if(song()){
+            y=beat==1?0:beat==3?2:1;
+            x=18+(ms/600)%2;
+            ear=beat==1?1:beat==3?2:0;
+            dx=-1;
+            if(span(450,4350)){
+                eyes=span(1650,2250) || span(3300,3750)?Shut:Happy;
+                mouth=beat==3?Smile:beat==0?Open:Chirp;
+            }
+        }
         auto pen=[&](int a,int b,unsigned c){dot(x+a,y+b,c);};
         auto mark=[&](int a,int b,unsigned c,const char* s){stamp(x+a,y+b,c,s);};
         constexpr int edge[]={4,4,4,4,4,3,3,3,3,3,3,4,5,7,9};
@@ -118,6 +144,11 @@ struct ReactionArt {
         }
         if(blush){mark(5,10,pink,"##");mark(20,10,pink,"##");}
         if(mouth==Line)mark(12,11,eye,"###");
+        if(mouth==Spout)mark(9,10,bits,".####./#....#/#....#/.####.");
+        if(mouth==Chirp){
+            mark(11,10,pink,".###./#...#/#...#/.###.");
+            mark(12,12,white,"###");
+        }
         if(mouth==Smile)mark(10,11,eye,"#..#..#/.##.##.");
         if(mouth==Open)mark(12,10,honey,"###/#.#/###");
         if(mouth==Yawning){mark(11,10,pink,".###./#...#/#...#/.###.");mark(12,12,rose,"###");}
@@ -129,6 +160,57 @@ struct ReactionArt {
             if(beans)stamp(u+1,v+2,pink,"#.#.#/.###.");
             else stamp(u+2,v+3,c,"#.#");
         };
+        if(spill()){
+            if(span(225,600)){
+                mark(4,10,bits,".##./#..#/.##.");mark(18,10,bits,".##./#..#/.##.");
+            }
+            if(span(525,2025))mark(24,1,sky,".#./.#./###/###/.#.");
+            if(span(600,1950)){
+                mark(7,11,bits,"######/#####");
+                mark(6,11,white,"##");
+            }
+            // Staggered parabolas terminate at the bottom of the title bar.
+            for(int n=0;n<9;n++){
+                int age=int(ms)-600-150*n;
+                if(age<0 || age>=900)continue;
+                double p=std::min(age/675.,1.);
+                int u=22-round((11+((n*7)%11))*p);
+                int v=11+round(3*p-(4+n%4)*4*p*(1-p));
+                if(age>=675)v-=age==750?2:1;
+                if(kind==Reactions::RamSpill){
+                    if(age>=675)stamp(u-1,14,bits,age==675?"#...#/..#..":".#.#./#...#");
+                    else{
+                        stamp(u,v,bits,n%3?"..#/.##/###/.#.":"..#./.###/####/.##.");
+                        dot(u+1,v+1,white);
+                        if(n%3)dot(u+4,v+2,bits);
+                    }
+                }else{
+                    stamp(u,v,bits,n%2?"###/#.#/###":"####/####/####");
+                    dot(u,v,white);
+                    if(n%2==0)stamp(u+1,v+2,mid,"###");
+                }
+            }
+            if(span(2025,2550))pad(24,11,rim);
+        }
+        if(song()){
+            int u=17+beat%2,v=5+round(12*(1-ramp(0,450)+ramp(4350,4800)));
+            // Diagonal handle, metal grille, tiny switch and a paw around it.
+            stamp(u-4,v+4,mid,".....##/....###/...###./..###../.###.../###....");
+            stamp(u-4,v+4,rim,".....#./....#../...#.../..#..../.#...../#......");
+            stamp(u,v,white,"..###../.#####./#######/#######/#######/.#####./..###..");
+            stamp(u,v,dim,"......./..#.#../.#.#.#./#.#.#.#/.#.#.#./..#.#..");
+            stamp(u,v+5,eye,".#####./..###..");
+            pad(u-5,v+6,rim);
+            for(int n=0;n<7;n++){
+                int age=int(ms)-375-n*600;
+                if(age<0 || age>=1125)continue;
+                int a=8-(age/225)+((age/150)%2)-4*(n%2);
+                int b=9-age/105;
+                auto color=n%2?rose:eye;
+                stamp(a,b,color,n%2?"..##/..#./..#./###./###.":"..####/..#..#/..#..#/.##.##/###.##/##....");
+            }
+            if(span(1050,4200) && beat==1)sparkle(14,2,honey,true);
+        }
         if(fast){
             box(20,15,25,1,mid);
             for(int n=21;n<45;n+=3)dot(n,14,dim);

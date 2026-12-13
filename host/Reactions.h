@@ -5,12 +5,14 @@
 
 // All timestamps are monotonic milliseconds. Only the local hour uses wall time.
 struct Reactions {
-    enum Kind { Fast, Stretch, Stars, Yawn, Coffee, Wave, Count, None=Count };
+    enum Kind { Fast, Stretch, Stars, Yawn, Coffee, Wave, RamSpill, VramSpill, Sing, Count, None=Count };
     struct Scene { const wchar_t* name; unsigned duration,cooldown; };
     static constexpr Scene scenes[Count]={
         {L"Fast Paws",2400,20000}, {L"Big Stretch",3000,120000},
         {L"Seeing Stars",2400,45000}, {L"Midnight Yawn",3500,3600000},
-        {L"Coffee for You",4400,5400000}, {L"Welcome Back",3800,0}
+        {L"Coffee for You",4400,5400000}, {L"Welcome Back",3800,0},
+        {L"RAM Overflow",3150,30000}, {L"VRAM Overflow",3150,30000},
+        {L"Sing Along",5100,30000}
     };
     struct Frame {
         Kind kind=None;
@@ -37,12 +39,40 @@ struct Reactions {
     bool stretchDue=false,away=false,enabled=false;
     ULONGLONG lastSample=0,active=0,start=0;
     ULONGLONG ready[Count]{};
+    bool ramHigh=false,vramHigh=false,pressureNow=false,playingBefore=false;
     Kind current=None;
     Frame pose(ULONGLONG now)const{return frame(current,now-start);}
+    static bool overflow(Kind k){return k==RamSpill || k==VramSpill;}
     bool play(Kind k,ULONGLONG now){
-        if(!enabled || now<ready[k] || pose(now).kind!=None)return false;
+        auto showing=pose(now).kind;
+        if(!enabled || now<ready[k])return false;
+        if(showing!=None && showing!=Sing && (!overflow(k) || overflow(showing)))return false;
         current=k;start=now;ready[k]=now+scenes[k].cooldown;
         return true;
+    }
+    void pressure(ULONGLONG now,float ram,float vram){
+        if(!enabled)return;
+        // Ignore missing readings. Re-arm only after a real dip below 85%.
+        pressureNow=ram>=90 || vram>=90;
+        if(ram>=0 && ram<85)ramHigh=false;
+        if(vram>=0 && vram<85)vramHigh=false;
+        bool main=ram>=90 && !ramHigh && now>=ready[RamSpill];
+        bool video=vram>=90 && !vramHigh && now>=ready[VramSpill];
+        if(!main && !video)return;
+        Kind k=video && (!main || vram>ram)?VramSpill:RamSpill;
+        if(play(k,now)){
+            ramHigh|=main;
+            vramHigh|=video;
+        }
+    }
+    void media(ULONGLONG now,bool playing){
+        if(!playing){
+            if(current==Sing)current=None;
+        }else if(!pressureNow){
+            if(!playingBefore)ready[Sing]=0;
+            play(Sing,now);
+        }
+        playingBefore=playing;
     }
     void configure(bool live,bool mouse,bool keys,bool preview=false){
         enabled=live;
@@ -55,7 +85,7 @@ struct Reactions {
             if(current==Stars)current=None;
         }
         if(!live){
-            current=None;lastSample=0;away=false;
+            current=None;lastSample=0;away=playingBefore=false;
             if(!preview)active=0;
         }
     }
@@ -89,7 +119,7 @@ struct Reactions {
         lastSample=now;
         if(idle>=180000)active=0;
         if(idle>=600000)away=true;
-        if(away && idle<3000){
+        if(away && idle<3000 && !overflow(pose(now).kind)){
             away=false;
             current=None;
             play(Wave,now);

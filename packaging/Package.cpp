@@ -66,7 +66,7 @@ int wmain(){
     sql(L"CREATE TABLE `Property` (`Property` CHAR(72) NOT NULL, `Value` CHAR(0) NOT NULL LOCALIZABLE PRIMARY KEY `Property`)");
     auto prop=[](wstring key,wstring value){sql(L"INSERT INTO `Property` (`Property`,`Value`) VALUES ('"+key+L"','"+value+L"')");};
     prop(L"ProductName",MSI_NAME);prop(L"ProductLanguage",L"1033");prop(L"Manufacturer",L"Bytecat");
-    prop(L"ProductVersion",L"0.16.0");prop(L"ProductCode",MSI_PRODUCT);
+    prop(L"ProductVersion",L"0.17.0");prop(L"ProductCode",MSI_PRODUCT);
     prop(L"UpgradeCode",L"{0C6D6DB1-4546-4342-A203-3AC4E0675D4C}");
     prop(L"INSTALLLEVEL",L"1");prop(L"ARPPRODUCTICON",L"Bytecat.ico");prop(L"ARPNOMODIFY",L"1");
     prop(L"ARPNOREPAIR",L"1");prop(L"MSIFASTINSTALL",L"1");
@@ -91,7 +91,7 @@ int wmain(){
         sql(L"INSERT INTO `File` (`File`,`Component_`,`FileName`,`FileSize`,`Attributes`,`Sequence`) VALUES ('"+id+L"','App','"+name+L"',"+size+L",512,"+to_wstring(seq)+L")");
     };
     file(L"BytecatExe",L"Bytecat.exe",L"obj\\package\\Bytecat.exe",1);
-    sql(L"UPDATE `File` SET `Version`='0.16.0.0',`Language`='1033' WHERE `File`='BytecatExe'");
+    sql(L"UPDATE `File` SET `Version`='0.17.0.0',`Language`='1033' WHERE `File`='BytecatExe'");
     file(L"CpuArt",L"CPU.PIX|CPU.pixel",L"build\\CPU.pixel",2);
     file(L"RamArt",L"RAM.PIX|RAM.pixel",L"build\\RAM.pixel",3);
     file(L"GpuArt",L"GPU.PIX|GPU.pixel",L"build\\GPU.pixel",4);

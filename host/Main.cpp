@@ -17,6 +17,7 @@
 #include <cwchar>
 #include "Sampler.h"
 #include "Companion.h"
+#include "MediaPlayback.h"
 
 using Microsoft::WRL::ComPtr;
 using namespace D2D1;
@@ -189,7 +190,8 @@ struct Card {
             float iconValue=value;
             if(demo){
                 int style=tray.sprites.styleFor(j);
-                if(style==Sprites::Matrix)iconValue=100.f*(36-std::abs(int(phase%72)-36))/36.f;
+                if(style==Sprites::Matrix || style==Sprites::Stack)
+                    iconValue=100.f*(36-std::abs(int(phase%72)-36))/36.f;
                 if(style==Sprites::Cat)iconValue=100;
                 if(style==Sprites::Fan)iconValue=100;
                 if(style==Sprites::Tank && value<25)iconValue=50;
@@ -206,6 +208,23 @@ struct Card {
             pixels(buf,width-36-(6*float(strlen(buf))-1)*digit,center-3.5f*digit,digit,colors.text);
             if(value>=0)pixels("%",width-30,baseline-15.4f,2.2f,accent);
             if(!tray.chart(j)){
+                if(j==1){
+                    // Continuous tank with quarter marks.
+                    box(111,center-4,58,8,colors.empty);
+                    if(value>0)box(111,center-4,58*std::min(value,100.f)/100,8,accent);
+                    for(int n=1;n<4;n++)box(111+14.5f*n,center-4,1,3,colors.background);
+                    continue;
+                }
+                if(j==3){
+                    // Tiled blocks echo the VRAM history columns.
+                    for(int n=0;n<30;n++){
+                        float fill=std::clamp(value*.3f-n,0.f,1.f);
+                        float left=111.f+6*(n/3),top=center+3-5*(n%3);
+                        box(left,top,4,3,colors.empty);
+                        if(fill>0)box(left,top,4*fill,3,accent);
+                    }
+                    continue;
+                }
                 for(int n=0;n<10;n++){
                     const float fill=std::clamp(value*.1f-n,0.f,1.f);
                     float left=111.f+6*n;
@@ -262,11 +281,16 @@ struct Card {
 
 
 static Card card;
+static MediaPlayback media;
 static void syncInteraction(HWND w,bool visible){
     auto& a=card.cat.activity;
     bool demo=card.cat.demo || a.preview;
     bool live=visible && tray.companion<2 && !demo;
     a.enable(w,live && tray.follow,live && tray.typing,live && tray.reactions,visible && demo);
+    if(!live || !tray.reactions || !tray.sing){
+        a.reactions.media(GetTickCount64(),false);
+        media.stop();
+    }
 }
 static void positionCard(HWND w){
     syncInteraction(w,IsWindowVisible(w)!=FALSE);
@@ -401,7 +425,8 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM a,LPARAM b){
         if(a==2){if(!tray.added) tray.attach(w);return 0;}
         card.data.sample();
         if(tray.updateRows(card.data.gpuValue>=0,card.data.vramValue>=0))positionCard(w);
-        card.cat.sample(w,card.data,tray.companion);
+        card.cat.sample(w,card.data,tray.companion,
+            tray.sing && card.cat.activity.reactions.enabled && media.poll(GetTickCount64()));
         pace(w);
         if(IsWindowVisible(w)) InvalidateRect(w,nullptr,FALSE);
         return 0;

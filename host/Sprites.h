@@ -4,10 +4,10 @@
 #include <cmath>
 
 struct Sprites {
-    enum Kind { Cat, Tank, Fan, Bars, Custom, Off, Matrix };
-    static constexpr int defaults[]={Cat,Tank,Fan,Matrix};
+    enum Kind { Cat, Tank, Fan, Bars, Custom, Off, Matrix, Stack };
+    static constexpr int defaults[]={Cat,Tank,Fan,Stack};
     static constexpr const wchar_t* keys[]={L"CPU",L"RAM",L"GPU",L"VRAM"};
-    int kind[4]={Cat,Tank,Fan,Matrix};
+    int kind[4]={Cat,Tank,Fan,Stack};
     std::string image[4];
     std::wstring config;
 
@@ -20,7 +20,7 @@ struct Sprites {
         config+=L"\\sprites.ini";
         for(int i=0;i<4;i++){
             int value=GetPrivateProfileIntW(L"Icons",keys[i],defaults[i],config.c_str());
-            if(value>=Cat && value<=Matrix)kind[i]=value;
+            if(value>=Cat && value<=Stack)kind[i]=value;
         }
     }
     void select(int i,int v){
@@ -50,12 +50,12 @@ struct Sprites {
     void menu(HMENU parent,int rows){
         HMENU all=CreatePopupMenu();
         if(!all)return;
-        const wchar_t* labels[]={L"Running Cat",L"Liquid Gauge",L"Fan",L"Signal Bars",L"Custom (.pixel)",L"None",L"Pixel Matrix"};
+        const wchar_t* labels[]={L"Running Cat",L"Liquid Gauge",L"Fan",L"Signal Bars",L"Custom (.pixel)",L"None",L"Pixel Matrix",L"Memory Stack"};
         refresh();
         for(int i=0;i<rows;i++){
             HMENU choices=CreatePopupMenu();
             if(!choices)continue;
-            for(int v=0;v<=Matrix;v++){
+            for(int v=0;v<=Stack;v++){
                 UINT flags=v==kind[i]?MF_CHECKED:MF_STRING;
                 if(v==Custom && image[i].empty())flags|=MF_GRAYED;
                 AppendMenuW(choices,flags,300+10*i+v,labels[v]);
@@ -69,7 +69,7 @@ struct Sprites {
     }
     static unsigned cadence(int style,float value,bool demo){
         if(value<0 && !demo)return 0;
-        if(style==Matrix && demo)return 100;
+        if((style==Matrix || style==Stack) && demo)return 100;
         if(style==Cat)return demo?75:pixel::period(value);
         if(style==Tank)return demo?150:value<5?0:value>=80?150:225;
         if(style==Fan){
@@ -140,6 +140,23 @@ struct Sprites {
             const auto& rotor=blades[phase%4];
             for(int k=0;k<256;k++)if(rotor[k])
                 dot(k%16,k/16,rotor[k]==1?colors.secondary:rotor[k]==2?accent:colors.text);
+            break;
+        }
+        case Stack:{
+            // Three isometric layers. Each pair of columns is 1/24 of capacity.
+            int filled=std::clamp(int(std::round(value*.24f)),0,24);
+            for(int iLayer=0;iLayer<3;iLayer++){
+                for(int n=0;n<8;n++){
+                    const int x=n*2,ridge=std::min(n,7-n);
+                    const int y=11-4*iLayer+ridge;
+                    const bool lit=iLayer*8+n<filled;
+                    draw(x,y,2,2,lit?accent:colors.divider);
+                    if(iLayer==2){
+                        draw(x,3-ridge,2,1,accent);
+                        if(ridge>0)draw(x,4-ridge,2,2*ridge-1,lit?accent:colors.empty);
+                    }
+                }
+            }
             break;
         }
         case Matrix:{
