@@ -1,18 +1,40 @@
-﻿# 原生版验收清单
+# Native release checklist
 
-以下全部待测。预览版测试结果不能替代 Host 的成绩。
+[Build and test instructions](../docs/Development.md) · [User guide](../docs/Guide.md)
 
-- 标准用户运行 Release x64。在同一台电脑记录 Windows 版本、CPU、GPU、显示器 DPI、电源状态。
-- 分别测空窗口、单卡片、关闭设置后。预热 60 秒，每秒记录一次，持续 10 分钟，报告私有工作集、Private Bytes、GPU 专用与共享内存、整机归一化 CPU 的中位数和 P95。单卡片初步挑战目标为私有工作集低于 12 MB，平均 CPU 低于 0.3%。记录 10 次启动至首帧的用时，区分冷暖启动。
-- 运行 24 小时，观察内存、句柄和图形资源是否持续增长。锁屏、断网、切换网卡、睡眠恢复不出现伪造峰值。对照系统计数器核实空闲、短负载和持续传输。
-- 在 100%、150%、200% DPI 间移动。检查文字不截断、数字不跳位、图表连续、窗口可找回。验证右键置顶和退出、键盘导航、读屏、高对比度。
-- 在桌面模式下单独测试 Win+D、Explorer 重启、切换虚拟桌面。置顶模式与桌面固定不能混同。
-- 商店候选包在干净 Windows 11 上测安装、升级、卸载、设置持久化、无管理员权限运行。
+Use this checklist for each candidate build. Record the Bytecat version, architecture, Windows build, CPU, graphics adapters, display scaling, and power mode. Record any skipped checks and the reason. The legacy layout preview has a separate test.
 
-## Bytecat 0.7 交互验收
+## Installation and startup
 
-- 在交互式 Windows 11 桌面运行 Bytecat-0.7.exe，检查任务栏通知区域和折叠区。单击小猫只触发一次显示或隐藏。卡片隐藏时右键小猫，验证找回窗口、置顶、退出。正常退出后图标消失，快捷键释放。
-- 切换到其他程序测试 Ctrl+Alt+W。若已被占用，检查不可用提示和托盘恢复。再次运行 Bytecat-0.7.exe 应恢复原卡片。重启 Explorer 后确认托盘图标重新出现。
-- 原生测试发送窗口消息验证动作，不模拟真实键盘或 Explorer。tray added=0 表示未完成系统托盘集成验证。
+- [ ] Test a clean install under a standard Windows 11 account on x64 and on Arm hardware. Check the Start menu shortcut, tray icon, and installed version.
+- [ ] Upgrade from the previous release. Verify that layout, theme, monitor, icon choices, and companion preferences survive.
+- [ ] Verify that **Start with Windows** defaults to on for a new installation. Sign out and back in. Confirm that exactly one widget appears.
+- [ ] Turn startup off. Reset window settings, upgrade, and sign in again. Verify that Bytecat stays closed. Re-enable startup and repeat.
+- [ ] Uninstall and check that the shortcut and sign-in entry are gone. Test the Store package separately if one becomes available.
 
-- 测试 Ctrl+Alt+P，确认默认可直接点击卡片下的应用，卡片不会抢走输入焦点。检查四角、边距、大小、置顶、透明度与显示器切换。重启后核对所有选项，拔插外屏验证回退和恢复。
+## Tray and window
+
+- [ ] Find the cat in the system tray or the hidden icons menu. Each click should toggle visibility exactly once. With the widget hidden, check that the menu can show it, change its topmost state, and exit.
+- [ ] Press **Ctrl+Alt+W** from another app. Check the unavailable message and recovery path if the shortcut is taken. Launching Bytecat again should reveal the existing widget.
+- [ ] Press **Ctrl+Alt+P**. Confirm that the default click-through mode lets the app underneath receive clicks and keep focus. Turn click-through off and open the widget's context menu.
+- [ ] Restart Explorer and check that the tray icon returns. Exit normally and verify that the icon disappears and both shortcuts are released.
+- [ ] Check all corners, margins, widget sizes, opacity levels, themes, and layouts. Restart and verify saved choices. Unplug and reconnect a selected monitor.
+- [ ] Test 100%, 150%, and 200% display scaling. Check small text, three-digit readings, chart continuity, and aligned units. Include keyboard navigation, screen readers, and high contrast.
+- [ ] Record behavior with Win+D and virtual desktop changes. Always-on-top and desktop pinning are separate behaviors.
+
+Native tests send window messages directly. A log entry of `tray added=0` means the run could not verify integration with the Windows tray.
+
+## Readings and reactions
+
+- [ ] Compare idle, short workload, and sustained transfer readings with Windows counters. Check that network changes, disconnection, lock, sleep, and resume do not create false spikes.
+- [ ] Test integrated-only graphics, multiple GPUs, and missing or recovering counters. Confirm that missing samples display gaps and unavailable rows can hide and return.
+- [ ] Preview all icons, eight expressions, and nine special reactions. Readings and charts should continue to use real samples during previews.
+- [ ] Check that RAM and VRAM alerts trigger at 90%, respect their cooldowns, and rearm only below 85%. Test simultaneous alerts and missing readings with simulated samples.
+- [ ] Check mouse, typing, and media toggles independently. Pause all media sessions and verify that singing stops. Hide the widget and check that interaction pauses.
+
+## Resource use
+
+- [ ] Warm up for 60 seconds. Sample once a second for ten minutes per scenario. Measure the visible widget and the hidden widget separately. Include an empty-window baseline and post-settings measurements if those builds are available.
+- [ ] Report the median and 95th percentile for private working set, private bytes, dedicated and shared GPU memory, and CPU normalized to total machine capacity. The initial single-widget targets are a private working set below 12 MB and mean CPU below 0.3%. Report actual results alongside the targets.
+- [ ] Measure time to first frame over ten launches, separating cold and warm starts.
+- [ ] Run for 24 hours and check for growth in memory, handles, and graphics resources.

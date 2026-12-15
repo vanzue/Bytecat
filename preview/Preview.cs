@@ -27,7 +27,7 @@ sealed class Preview : Form {
     static readonly Color mint=Color.FromArgb(113,232,199), lilac=Color.FromArgb(179,166,255),
         white=Color.FromArgb(240,244,251), muted=Color.FromArgb(157,170,188);
     public Preview(){
-        Text="DesktopWidgets - Layout preview";
+        Text="Bytecat - Layout Preview";
         FormBorderStyle=FormBorderStyle.None;
         using(Graphics g=CreateGraphics()) scale=g.DpiX/96;
         ClientSize=new Size((int)(320*scale),(int)(204*scale));
@@ -37,10 +37,10 @@ sealed class Preview : Form {
         DoubleBuffered=true; TopMost=true; BackColor=Color.FromArgb(22,26,35);
         int corner=2; DwmSetWindowAttribute(Handle,33,ref corner,4);
         var menu=new ContextMenuStrip();
-        var pin=new ToolStripMenuItem("置顶"){Checked=true,CheckOnClick=true};
+        var pin=new ToolStripMenuItem("Always on Top"){Checked=true,CheckOnClick=true};
         pin.CheckedChanged+=delegate{TopMost=pin.Checked;};
         menu.Items.Add(pin);
-        menu.Items.Add("退出预览",null,delegate{Close();});
+        menu.Items.Add("Exit Preview",null,delegate{Close();});
         ContextMenuStrip=menu;
         MouseDown+=(s,e)=>{anchor=e.Location;};
         MouseMove+=(s,e)=>{if(e.Button==MouseButtons.Left) Location=new Point(Left+e.X-anchor.X,Top+e.Y-anchor.Y);};

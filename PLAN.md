@@ -1,18 +1,35 @@
-﻿# 产品与技术计划
+# Bytecat project plan
 
-## 首发范围
+[Overview](README.md) · [Development guide](docs/Development.md) · [Acceptance checklist](tests/Acceptance.md)
 
-第一版只交付 Performance。用户安装后直接看到 CPU、内存、上下行速率和最近一分钟的趋势。初始设计选择 320 × 204 DIP，深色底，薄荷绿代表 CPU 和下载，淡紫代表内存和上传。文字、方向箭头和位置同时传达含义，颜色只是辅助。布局和预算以首轮体验为准。
+## Product goal
 
-1. 先在 Windows 11 x64 编译原生 Host，测空窗口与完整卡片。点击、拖动、右键、键盘退出必须可用。采样失败要显示不可用，恢复后清除旧数据。当前图表以固定 0–100% 范围展示，空闲时曲线很平，需要验证小幅波动的可读性。
-2. 对照现有不透明 HWND，做 D3D11、DXGI、DirectComposition 透明合成实验。验证透明边缘、字体、显卡设备丢失和系统节能。透明度与鼠标穿透分开设计。按需引入 WIC，暂不加载装饰图片。
-3. 增加托盘、找回窗口、位置记忆、显示器拔插、全屏隐藏、锁屏暂停。先提供可靠的托盘恢复入口，再启用穿透。普通窗口、置顶、固定桌面分别验收。固定桌面需验证 Win+D、Explorer 重启与虚拟桌面，不依赖未经验证的 Shell 行为发布。
-4. 增加 GPU 使用率，验证多 GPU 和无可用计数器时的降级。提供深浅主题、系统主题、开机启动选项与布局设置。默认无需管理员或额外硬件驱动。
-5. 打包 MSIX，验证干净安装、升级、卸载与无障碍，做商店素材。商店名、定价、发布者身份待确定。正式提交另行确认。
+Keep CPU, memory, graphics, and network activity readable at a glance while the user works in another app. The widget should stay quiet, use little memory, and leave keyboard focus alone. Labels, shapes, and position should communicate the readings even without color.
 
-## 进程与数据
+## Current release
 
-- Host.exe 使用 C++20。单进程内共享图形设备、字体、计时器和缓存，仅启用正在使用的模块。静态界面按事件更新，性能曲线默认每秒一次。
-- Settings.exe 使用 C# 和 WinUI 3，按需启动，关闭后退出。配置文件采用带版本的 JSON，由 Host 统一校验并原子写入。命名管道限制同一用户，传递有长度限制的配置消息，拒绝未知版本。首版没有账号与遥测。
-- CPU 使用系统累计忙闲时间差，和任务管理器的频率修正指标可能不同。内存使用物理总量减可用量。网络采用十进制 KB/s、MB/s，按在线以太网和 Wi-Fi 接口差分。虚拟网卡可能重复计数。多处理器组、网卡切换和睡眠唤醒纳入测试。
-- 不为未来模块预建插件系统。Todo 候选方案是 SQLite 本地存储、自绘列表、原生文本输入。Companion 候选方案是 WIC 精灵图和按需动画。二者均未进入首发清单。
+Bytecat 0.18.0 ships as a native Windows 11 desktop widget with x64 and ARM64 installers. It supports one minute of history, three themes, compact and standard layouts, display and corner selection, click-through, and sign-in startup. The pixel companion reacts to system load, local time, input activity, and media playback.
+
+The original 320 × 204 DIP prototype explored a draggable two-column layout. The current app stacks the metrics vertically and uses tray controls for placement. The [user guide](docs/Guide.md) describes the current dimensions and controls.
+
+### Architecture
+
+- A single C++20 process owns the Win32 window, tray icon, timers, and Direct2D resources. System sampling runs once per second. Animation timing follows the active icons and companion state.
+- The widget reads CPU time, physical memory, and network interface counters through Windows APIs. GPU and VRAM readings depend on available counters. Missing data leaves gaps in history.
+- The tray menu writes local preferences to `sprites.ini`. The installer manages the current user's sign-in entry. Bytecat runs without a user account service or telemetry.
+
+## Validation priorities
+
+1. Test installation, updates, removal, and sign-in behavior on clean Windows 11 x64 and ARM64 systems. Include an upgrade after the user turns off automatic startup.
+2. Measure steady-state CPU and memory use, startup latency, and resource growth over 24 hours. Compare idle, typing, and animation-heavy sessions. Keep hardware and power settings consistent.
+3. Exercise integrated and discrete GPUs, multiple adapters, missing counters, multiple CPU groups, network changes, sleep, and resume. Compare against the corresponding Windows counters.
+4. Check monitor changes, DPI scaling, Explorer restarts, keyboard navigation, screen readers, and high contrast. Test Win+D and virtual desktops separately from always-on-top behavior.
+
+## Options under consideration
+
+These are design candidates. They carry no release date.
+
+- **Presentation and power.** Evaluate full-screen hiding, lock-screen suspension, and a desktop-pinned mode. Compare the current layered window with D3D11, DXGI, and DirectComposition for transparency, power use, text clarity, and recovery after device loss.
+- **Appearance and settings.** Explore a light theme and system theme matching. If the tray menu becomes too crowded, consider an on-demand C# and WinUI 3 settings app. The original design proposed versioned JSON, atomic writes by the host, and a same-user named pipe with bounded messages and version checks.
+- **Microsoft Store.** Evaluate MSIX packaging, accessibility, clean upgrades, store artwork, publisher identity, and pricing before submission.
+- **Other desktop tools.** A local task list could use SQLite, custom drawing, and native text input. A standalone companion could use WIC sprites and on-demand animation. Keep the monitor independent until another tool has a clear need for shared infrastructure.
