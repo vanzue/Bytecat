@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -65,5 +65,15 @@ class Icons {
             foreach(var bytes in data)w.Write(bytes);
         }
     }
-    static void Main(){Write("Bytecat",false);Write("Setup",true);}
+    static void Main(string[] args){
+        if(args.Length==1){
+            Directory.CreateDirectory(args[0]);
+            foreach(int size in new[]{44,50,88,100,150,300}){
+                using(var image=Make(size,false))
+                    image.Save(Path.Combine(args[0],"Logo"+size+".png"),ImageFormat.Png);
+            }
+            return;
+        }
+        Write("Bytecat",false);Write("Setup",true);
+    }
 }

@@ -67,6 +67,34 @@ Run these commands in sequence. Both architectures use the same intermediate dir
 
 The script builds the native host, packages the executable and default artwork into an MSI, and embeds it in the setup executable. It runs the x64 installer with `--verify`. Run the ARM64 installer with `--verify` on Windows on Arm and test installation there.
 
+## Microsoft Store packaging
+
+The Store package uses the two original 0.21.3 application binaries and the three default pixel files. The GitHub EXE installers remain independent. Store package version 1.21.3.0 maps to application version 0.21.3.
+
+The packaging script checks SHA-256 against the verified release executables. Use the original binaries from each installer payload. Recompilation can produce a different hash. Preview builds go to `obj\Store-Preview` and use a local identity that cannot be submitted.
+
+```powershell
+.\packaging\Store.ps1 -Preview
+```
+
+For submission, use the exact values from **Partner Center → Product identity**. The following command uses PowerShell variables for those values.
+
+```powershell
+.\packaging\Store.ps1 -IdentityName $name -Publisher $publisher -PublisherDisplayName $publisherDisplayName -DisplayName $reservedName
+```
+
+The script validates both payloads and unbundles the result to verify that the two MSIX files are unchanged. Use the bundle under `dist\Store` with the matching Partner Center product. See the [English listing](StoreListing.md) and [privacy policy](Privacy.md). The listing requires a public policy URL.
+
+To export listing screenshots, run the theme tests at 150% display scaling and render the resulting sample frames.
+
+```powershell
+.\Build.cmd Host --test --themes
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /optimize+ /out:obj\StoreScreens.exe packaging\StoreScreens.cs
+.\obj\StoreScreens.exe
+```
+
+Before certification, verify packaged startup and the **Start with Windows** tray control on a test account. The standalone executable manages a Run key while the Store package declares a Windows startup task. Check that disabling startup persists across updates. Test the packaged app separately from the standalone copy.
+
 ## Prototypes and historical measurements
 
 - [Companion Studio](Companion-Studio.html) is an offline interactive sketch of the first six reactions. Open the local HTML file in a browser. Live mode uses shorter timings.

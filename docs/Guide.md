@@ -1,6 +1,6 @@
 # Bytecat user guide
 
-[Back to Bytecat](../README.md) · [Download](https://github.com/vanzue/Bytecat/releases/latest)
+[Back to Bytecat](../README.md) · [GitHub downloads](https://github.com/vanzue/Bytecat/releases/latest) · [Privacy](Privacy.md)
 
 ## Position and appearance
 
@@ -29,7 +29,7 @@ Choose **Theme → Graphite** for a charcoal background, white numbers, and gray
 
 ### Startup and recovery
 
-- **Start with Windows** launches the installed app when you sign in to the current Windows account. Starting with 0.18.0, installation enables this option by default. You can turn it off from the tray. Future upgrades preserve the choice, and uninstalling removes the entry. If Windows has disabled the entry, check **Settings → Apps → Startup**.
+- **Start with Windows** launches the installed app when you sign in to the current Windows account. Starting with 0.18.0, the GitHub installer enables this option by default. You can turn it off from the tray. Future upgrades preserve the choice, and uninstalling removes the entry. If Windows has disabled the entry, check **Settings → Apps → Startup**.
 - **Ctrl+Alt+W** or a single click on the tray cat shows or hides the widget. **Ctrl+Alt+P** toggles click-through. With click-through off, right-clicking the widget also opens the menu.
 - If a shortcut is in use, the tray menu marks it unavailable. Launching Bytecat again reveals the existing widget. **Move to Primary Display (Top Right)** restores a predictable position.
 - If both the tray icon and the visibility shortcut are unavailable, Bytecat keeps the widget visible. If the tray icon and the click-through shortcut are unavailable, the widget accepts right-clicks.
@@ -58,7 +58,7 @@ GPU activity and VRAM can refer to different adapters. A busy GPU can have plent
 - Choose **Metrics** in the tray menu to hide individual rows or the network footer. Toggle **RAM Amount** and **VRAM Amount** independently to show or hide each capacity label. **Metrics → Memory Display → Used** is the default for both. Select **Available** to see the remaining amounts. G and T stand for GiB and TiB. Percentages and charts always show usage.
 - **System Disk** follows the Windows volume. SSD identifies a device reporting no seek penalty. DSK is the generic label. Bytecat only shows disk temperature when the volume maps to one physical drive with a valid sensor. It checks about every 30 seconds while visible.
 - Compact rate suffixes K, M, and G stand for KB/s, MB/s, and GB/s. Turn off **Disk Read / Write Rates** to use an activity chart in Standard or a bar in Compact. **Layout → Disk Chart** restores the compact history.
-- Open **Current Readings** for a snapshot of battery level, power source, energy saver, free disk space, and average disk transfer latency. Free space updates once per minute. Power changes use Windows notifications. Missing sources are omitted.
+- Open **Current Readings** for a snapshot of internet connectivity, battery level, power source, energy saver, free disk space, and average disk transfer latency. Free space updates once per minute. Power changes use Windows notifications. Missing sources are omitted.
 - **Busiest Logical Processor** and **Committed Memory** are opt-in under **Metrics**. The first adds the highest valid logical processor sample below CPU. The second shows committed memory as a share of the system commit limit in **Current Readings**. Missing readings can cause gaps.
 
 ## Pixel icons
@@ -75,7 +75,7 @@ Choose **Pixel Icons** and a metric to select **Running Cat**, **Liquid Gauge**,
 
 ### Make a custom icon
 
-Edit `CPU.pixel`, `RAM.pixel`, or `GPU.pixel` beside the executable, or create `VRAM.pixel` or `Disk.pixel`. Start with the [sample files](../assets). Use 16 rows of 16 characters each, saved as ASCII or UTF-8 without a byte order mark.
+For the GitHub build, edit `CPU.pixel`, `RAM.pixel`, or `GPU.pixel` beside the executable, or create `VRAM.pixel` or `Disk.pixel`. Start with the [sample files](../assets). Use 16 rows of 16 characters each, saved as ASCII or UTF-8 without a byte order mark. Files inside a Microsoft Store package are read-only.
 
 | Character | Pixel |
 | --- | --- |

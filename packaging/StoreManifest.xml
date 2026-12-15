@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+ xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+ xmlns:uap7="http://schemas.microsoft.com/appx/manifest/uap/windows10/7"
+ xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+ xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+ IgnorableNamespaces="uap uap7 desktop rescap">
+  <Identity Name="Bytecat.LocalPreview" Publisher="CN=Bytecat.LocalPreview" Version="1.21.3.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Bytecat</DisplayName>
+    <PublisherDisplayName>Local preview</PublisherDisplayName>
+    <Logo>Assets\Logo50.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0"/>
+  </Dependencies>
+  <Resources><Resource Language="en-US" /></Resources>
+  <Applications>
+    <Application Id="Bytecat" Executable="Bytecat.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Bytecat" Description="Desktop system monitor with a pixel cat"
+        Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png" BackgroundColor="transparent"/>
+      <Extensions>
+        <desktop:Extension Category="windows.startupTask" Executable="Bytecat.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="BytecatStartup" Enabled="true" DisplayName="Bytecat"/>
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <uap7:Capability Name="globalMediaControl" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
