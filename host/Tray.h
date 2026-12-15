@@ -2,6 +2,7 @@
 #pragma once
 #include "Sprites.h"
 #include "Reactions.h"
+#include "Startup.h"
 struct Tray : Placement {
     Sprites sprites;
     static constexpr UINT callback=WM_APP+1, reveal=WM_APP+2;
@@ -93,6 +94,10 @@ struct Tray : Placement {
                     (shortcut?L"Show Widget\tCtrl+Alt+W":L"Show Widget"));
         if(!shortcut) AppendMenuW(m,MF_GRAYED,0,L"Ctrl+Alt+W unavailable");
         AppendMenuW(m,pinned?MF_CHECKED:MF_STRING,2,L"Always on Top");
+        const Startup startup;
+        auto launch=startup.state();
+        AppendMenuW(m,launch==Startup::On?MF_CHECKED:launch==Startup::Off?MF_STRING:MF_GRAYED,
+                    10,launch==Startup::Unavailable?L"Start with Windows (unavailable)":L"Start with Windows");
         AppendMenuW(m,transparent()?MF_CHECKED:MF_STRING,6,passKey?L"Click Through\tCtrl+Alt+P":L"Click Through (shortcut unavailable)");
         auto list=displays();
         options(m,list);
@@ -148,6 +153,11 @@ struct Tray : Placement {
         case 1: toggle(w); break;
         case 3: show(w); break;
         case 4: DestroyWindow(w); break;
+        case 10:
+            if(!startup.toggle(launch))
+                MessageBoxW(w,L"Could not update the sign-in setting. Check your Windows startup apps.",
+                            L"Bytecat",MB_ICONWARNING|MB_OK);
+            break;
         case 9: show(w); SendMessageW(w,WM_APP+5,1,0); break;
         case 8: show(w); SendMessageW(w,WM_APP+4,1,0); break;
         case 5: demoEnd=GetTickCount64()+10000; show(w); SendMessageW(w,WM_APP+3,0,0); break;

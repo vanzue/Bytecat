@@ -13,12 +13,13 @@ struct Placement {
     bool compact=false;
     int theme=0;
     static constexpr int themeCount=int(std::size(pixel::themes));
+    static constexpr int header=48,footer=40;
     int compactCharts=0;
     int designWidth() const {return compact?272:320;}
     bool chart(int index) const {return !compact || (compactCharts & (1<<index));}
     int rowHeight(int index) const {return chart(index)?56:36;}
     int designHeight() const {
-        int h=80;
+        int h=header+footer;
         for(int j=0;j<rows;j++)h+=rowHeight(j);
         return h;
     }

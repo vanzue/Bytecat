@@ -71,10 +71,12 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,LPWSTR args,int){
     bool installed=MsiQueryProductStateW(product)==INSTALLSTATE_DEFAULT;
     bool upgrade=installed && MsiGetProductInfoW(product,INSTALLPROPERTY_VERSIONSTRING,version,&length)==ERROR_SUCCESS
                  && (wcscmp(version,L"0.14.0")==0 || wcscmp(version,L"0.14.1")==0 ||
-                     wcscmp(version,L"0.15.0")==0 || wcscmp(version,L"0.15.1")==0 || wcscmp(version,L"0.16.0")==0);
+                     wcscmp(version,L"0.15.0")==0 || wcscmp(version,L"0.15.1")==0 || wcscmp(version,L"0.16.0")==0 || wcscmp(version,L"0.17.0")==0);
     if(!installed || upgrade){
-        auto info=L"Install for your account and add Bytecat to the Start menu.\n\n"+folder+L"\n\nIf Bytecat is running, exit it from the system tray first.";
-        if(!ask(upgrade?L"Update Bytecat to 0.17.0":L"Install Bytecat 0.17.0",info.c_str(),upgrade?L"Update":L"Install",L"Cancel"))return ERROR_INSTALL_USEREXIT;
+        auto info=L"Install for your account and add Bytecat to the Start menu.\n\n"+folder+
+            L"\n\nBytecat starts when you sign in by default. You can turn off Start with Windows in the tray menu."
+            L"\n\nIf Bytecat is running, exit it from the system tray first.";
+        if(!ask(upgrade?L"Update Bytecat to 0.18.0":L"Install Bytecat 0.18.0",info.c_str(),upgrade?L"Update":L"Install",L"Cancel"))return ERROR_INSTALL_USEREXIT;
         UINT code=unpack(false,upgrade);
         if(code==ERROR_SUCCESS_REBOOT_REQUIRED){
             MessageBoxW(nullptr,L"Restart Windows to finish installation.",L"Bytecat Setup",MB_OK);

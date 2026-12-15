@@ -5,6 +5,26 @@
 #include <cmath>
 #include <SystemMediaTransportControlsInterop.h>
 
+// Exercise the tray read/write path without touching Windows startup.
+static bool testStartup(){
+    std::wstring path=L"Software\\BytecatStartupTest-"+std::to_wstring(GetCurrentProcessId());
+    HKEY key=nullptr;
+    DWORD disposition=0;
+    auto status=RegCreateKeyExW(HKEY_CURRENT_USER,path.c_str(),0,nullptr,REG_OPTION_VOLATILE,
+                                KEY_READ|KEY_WRITE,nullptr,&key,&disposition);
+    if(status!=ERROR_SUCCESS)return false;
+    RegCloseKey(key);
+    if(disposition!=REG_CREATED_NEW_KEY)return false;
+    Startup setting{path.c_str()};
+    bool ok=setting.state()==Startup::Off && setting.toggle(Startup::Off) &&
+        setting.state()==Startup::On && !setting.toggle(Startup::Off) &&
+        setting.toggle(Startup::On) && setting.state()==Startup::Off;
+    constexpr wchar_t other[]=L"Different executable";
+    ok=ok && RegSetKeyValueW(HKEY_CURRENT_USER,path.c_str(),Startup::name,REG_SZ,other,sizeof(other))==ERROR_SUCCESS &&
+        setting.state()==Startup::Unavailable && !setting.toggle(Startup::On) && !setting.toggle(Startup::Off);
+    return RegDeleteKeyW(HKEY_CURRENT_USER,path.c_str())==ERROR_SUCCESS && ok;
+}
+
 // Opt-in integration test. Publish a temporary, silent session belonging to
 // the test window. Never touch another player's transport controls.
 static int mediaTest(){
@@ -166,6 +186,11 @@ static bool testReactions(bool exportFrames){
 }
 
 int main(int argc,char** argv){
+    if(argc>1 && !strcmp(argv[1],"--startup")){
+        if(!testStartup())return 81;
+        puts("Isolated startup toggle and conflicting path checks passed");
+        return 0;
+    }
     if(argc>1 && !strcmp(argv[1],"--media"))return mediaTest();
     if(!testReactions(argc>1 && !strcmp(argv[1],"--themes")))return 66;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -212,7 +237,17 @@ int main(int argc,char** argv){
         if(((c&1)?area.right-r.right:r.left-area.left)!=gap ||
            ((c&2)?area.bottom-r.bottom:r.top-area.top)!=gap ||
            r.right-r.left!=MulDiv((compact?34:40)*scale,dpi,96) ||
-           r.bottom-r.top!=MulDiv((compact?28:38)*scale,dpi,96))return 24;
+           r.bottom-r.top!=MulDiv((compact?29:39)*scale,dpi,96))return 24;
+        float zoom=float(r.right-r.left)/p.designWidth();
+        float digit=Card::digitStep(zoom,compact)*zoom;
+        if(std::abs(digit-std::round(digit))>.001f || digit<1.99f)return 78;
+        float suffix=std::max(1.f,std::round(zoom*1.65f));
+        float room=(p.designWidth()-23-(compact?171:228))*zoom;
+        float lane=compact?116.f:130.f;
+        if(51*Card::networkStep(zoom,lane)+12>lane+.01f)return 82;
+        if(17*digit+5*suffix>room)return 79;
+        auto step=Card::faceStep(zoom);
+        if(46*step>p.designWidth()-18-142 || 17*step>Placement::header-6)return 80;
         ++cases;
     }
     Placement cfg;
@@ -230,9 +265,9 @@ int main(int argc,char** argv){
     cfg.save(fileName);
     copy.load(fileName);
     if(copy.theme!=2 || copy.reactions || copy.sing)return 64;
-    if(!copy.chart(0) || copy.chart(1) || !copy.chart(2) || copy.chart(3) || copy.designHeight()!=264)return 61;
+    if(!copy.chart(0) || copy.chart(1) || !copy.chart(2) || copy.chart(3) || copy.designHeight()!=272)return 61;
     copy.updateRows(false,false,true);
-    if(copy.designHeight()!=172)return 62;
+    if(copy.designHeight()!=180)return 62;
     copy.change(7,displays);
     if(copy.theme!=0 || copy.compact || copy.rows!=2 || copy.compactCharts || !copy.reactions)return 56;
     char rate[32];
@@ -344,7 +379,7 @@ int main(int argc,char** argv){
         for(int i=0;i<160;i++){
             card.render(win,t+100*i);
             if(!card.target)return 45;
-            fwrite(card.layer.bytes,4,w*(h*41/304),file);
+            fwrite(card.layer.bytes,4,w*(h*(Placement::header+1)/tray.designHeight()),file);
         }
         fclose(file);
         card.cat.demo=0;
@@ -354,7 +389,7 @@ int main(int argc,char** argv){
         for(int i=0;i<160;i++){
             card.render(win,t+50*i);
             if(!card.target)return 49;
-            fwrite(card.layer.bytes,4,w*(h*41/304),file);
+            fwrite(card.layer.bytes,4,w*(h*(Placement::header+1)/tray.designHeight()),file);
         }
         fclose(file);
         card.cat.activity.preview=0;
@@ -502,7 +537,7 @@ int main(int argc,char** argv){
     tray.compactCharts=layout==2?5:0;
     tray.updateRows(rows>=3,rows==4,true);
     const int extra=layout==2?(rows==2?20:40):0;
-    if(tray.rows!=rows || tray.designHeight()!=80+(tray.compact?36:56)*rows+extra)return 55;
+    if(tray.rows!=rows || tray.designHeight()!=88+(tray.compact?36:56)*rows+extra)return 55;
     for(int size:Placement::sizes){
         tray.scale=size;
         for(int c=0;c<4;c++){

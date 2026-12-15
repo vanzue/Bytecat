@@ -131,6 +131,20 @@ struct Card {
         else sprintf_s(buf,"%.0f",value);
         return units[unit];
     }
+    // Lay out the entire number on a device-pixel grid. A scaled 5x7 glyph
+    // should have identical stroke widths at every column, including 100%.
+    static float digitStep(float scale,bool compact){
+        return std::max(2.f,std::round(scale*(compact?2.25f:2.45f)))/scale;
+    }
+    static float faceStep(float scale){
+        // Keep room for the widest reaction in the 272 DIP compact header.
+        return std::clamp(std::round(scale*2.25f)/scale,2.1f,2.35f);
+    }
+    static float networkStep(float scale,float lane){
+        // Five columns for the arrow and up to 23 each for "99.9" and "MB/S".
+        float fit=std::floor((lane-12)*scale/51);
+        return std::max(1.f,std::min(fit,std::round(1.85f*scale)))/scale;
+    }
     void network(float width,float bottom){
         const auto& colors=palette();
         for(int j=0;j<2;j++){
@@ -140,13 +154,13 @@ struct Card {
             const float gap=tray.compact?6.f:12.f;
             const float start=j?width/2+gap:inset;
             const float end=j?width-inset:width/2-gap;
-            const float unitSize=tray.compact?1.85f:2.f;
-            const float endValue=end-23*unitSize-6;
-            const float size=tray.compact?2.05f:2.4f;
-            const float baseline=bottom-12.5f;
-            pixels(j?"^":"v",start,baseline-16,2.3f,colors.accent[j]);
-            pixels(buf,endValue-(6*float(strlen(buf))-1)*size,baseline-7*size,size,colors.text);
-            pixels(units,end-23*unitSize,baseline-7*unitSize,unitSize,colors.secondary);
+            const float size=networkStep(zoom,end-start);
+            const float groupWidth=51*size+12;
+            const float groupX=j?end-groupWidth:start;
+            const float y=std::round((bottom-Placement::footer*.5f-3.5f*size)*zoom)/zoom;
+            pixels(j?"^":"v",groupX,y,size,colors.accent[j]);
+            pixels(buf,groupX+5*size+7,y,size,colors.text);
+            pixels(units,groupX+groupWidth-23*size,y,size,colors.secondary);
         }
     }
     void render(HWND window, ULONGLONG now=GetTickCount64()){
@@ -161,23 +175,24 @@ struct Card {
             box(x,y,12,1,colors.border);
             box(x==0?0.f:width-1,y==0?0.f:bottom-12,1,12,colors.border);
         }
-        for(int i=0;i<5;i++)box(20.f+2*i,14.f+2*i,2,2,colors.accent[0]);
-        for(int i=0;i<4;i++)box(20.f+2*i,30.f-2*i,2,2,colors.accent[0]);
-        pixels("BYTECAT",40,15,2,colors.secondary);
-        box(127,27,10,2,colors.accent[0]);
-        const float step=std::clamp(std::round(zoom*1.65f),1.f,std::max(1.f,std::floor(zoom*2.1f)))/zoom;
+        constexpr float titleY=Placement::header*.5f;
+        for(int i=0;i<5;i++)box(20.f+2*i,titleY-9+2*i,2,2,colors.accent[0]);
+        for(int i=0;i<4;i++)box(20.f+2*i,titleY+7-2*i,2,2,colors.accent[0]);
+        pixels("BYTECAT",40,titleY-7,2,colors.secondary);
+        box(127,titleY+5,10,2,colors.accent[0]);
+        const float step=faceStep(zoom);
         bool interactPreview=cat.activity.preview!=0;
         auto face=cat.pose(now);
         if(interactPreview){face.mood=Companion::Alert;face.blink=face.twitch=false;}
         bool showPreview=(cat.demo || interactPreview) &&
             (tray.companion>=2 || (cat.demo && cat.previewKind==Reactions::None));
         Companion::paint(face,showPreview?0:tray.companion,[&](int x,int y,unsigned c){
-            box(width-18+(x-46)*step,22+(y-8.5f)*step,step,step,c);
+            box(width-18+(x-46)*step,titleY+(y-8.5f)*step,step,step,c);
         },cat.demo?Interaction::Gesture{}:cat.activity.pose(now),colors,cat.reaction(now));
-        box(18,40,width-36,1,colors.divider);
-        box(18,bottom-40,width-36,1,colors.divider);
+        box(18,Placement::header,width-36,1,colors.divider);
+        box(18,bottom-Placement::footer,width-36,1,colors.divider);
         advance(now);
-        float rowTop=40;
+        float rowTop=Placement::header;
         for(int j=0;j<tray.rows;j++){
             const float center=rowTop+.5f*tray.rowHeight(j);
             rowTop+=tray.rowHeight(j);
@@ -196,17 +211,22 @@ struct Card {
                 if(style==Sprites::Fan)iconValue=100;
                 if(style==Sprites::Tank && value<25)iconValue=50;
             }
-            const float unit=std::clamp(std::round(zoom*1.5f),1.f,std::floor(zoom*2.f))/zoom;
+            float unit=std::clamp(std::round(zoom*1.5f),1.f,std::floor(zoom*2.f))/zoom;
+            if(tray.chart(j) && tray.sprites.styleFor(j)==Sprites::Cat && iconValue<8)
+                unit=std::clamp(std::round(zoom*2.f)/zoom,1.85f,2.15f);
             tray.sprites.paint(j,iconValue,phase,accent,[&](int xx,int yy,int w,int hh,unsigned c){
                 box(32+(xx-8)*unit,center+(yy-8)*unit,w*unit,hh*unit,c);
             },colors);
             char buf[32]="--";
             if(j==3 && value>0 && value<1)strcpy_s(buf,"<1");
             else if(value>=0)sprintf_s(buf,"%.0f",value);
-            const float digit=tray.compact?2.9f:3.25f;
-            const float baseline=center+3.5f*digit;
-            pixels(buf,width-36-(6*float(strlen(buf))-1)*digit,center-3.5f*digit,digit,colors.text);
-            if(value>=0)pixels("%",width-30,baseline-15.4f,2.2f,accent);
+            const float digit=digitStep(zoom,tray.compact);
+            const float suffix=std::max(1.f,std::round(zoom*1.65f))/zoom;
+            const float percentX=width-18-5*suffix;
+            const float baseline=std::round((center+3.5f*digit)*zoom)/zoom;
+            const float end=std::round((percentX-5)*zoom)/zoom;
+            pixels(buf,end-(6*float(strlen(buf))-1)*digit,baseline-7*digit,digit,colors.text);
+            if(value>=0)pixels("%",percentX,baseline-7*suffix,suffix,accent);
             if(!tray.chart(j)){
                 if(j==1){
                     // Continuous tank with quarter marks.
@@ -235,7 +255,7 @@ struct Card {
             }
             const float base=center+16;
             const float chartX=tray.compact?111.f:108.f;
-            const float pitch=tray.compact?1.f:1.8f;
+            const float pitch=tray.compact?1.f:2.f;
             auto peak=[&](int index){
                 float v=index>=60-data.count?h[index]:-1;
                 return index+1>=60-data.count?std::max(v,h[index+1]):v;

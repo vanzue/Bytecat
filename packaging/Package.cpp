@@ -15,6 +15,8 @@ using namespace std;
 #define MSI_COMPONENT L"{82C40BC0-FAA3-42CC-84F4-36522F8BE90A}"
 #define MSI_FOLDER L"BCARM64|Bytecat ARM64"
 #define MSI_INSTALL_KEY L"ArmInstallDir"
+#define MSI_STARTUP_COMPONENT L"{EF61F257-B09D-4F63-A2BD-0480C11DFECB}"
+#define MSI_STARTUP_MARK L"ArmStartupInitialized"
 #else
 #define MSI_PLATFORM L"x64;1033"
 #define MSI_NAME L"Bytecat"
@@ -22,6 +24,8 @@ using namespace std;
 #define MSI_COMPONENT L"{40A52C62-015E-4CC0-89F6-D6481CA564A7}"
 #define MSI_FOLDER L"Bytecat"
 #define MSI_INSTALL_KEY L"InstallDir"
+#define MSI_STARTUP_COMPONENT L"{7C411F96-DED7-4F59-9EE5-B208DCA087D3}"
+#define MSI_STARTUP_MARK L"StartupInitialized"
 #endif
 static MSIHANDLE db;
 static void check(UINT result,const wchar_t* context){
@@ -66,7 +70,7 @@ int wmain(){
     sql(L"CREATE TABLE `Property` (`Property` CHAR(72) NOT NULL, `Value` CHAR(0) NOT NULL LOCALIZABLE PRIMARY KEY `Property`)");
     auto prop=[](wstring key,wstring value){sql(L"INSERT INTO `Property` (`Property`,`Value`) VALUES ('"+key+L"','"+value+L"')");};
     prop(L"ProductName",MSI_NAME);prop(L"ProductLanguage",L"1033");prop(L"Manufacturer",L"Bytecat");
-    prop(L"ProductVersion",L"0.17.0");prop(L"ProductCode",MSI_PRODUCT);
+    prop(L"ProductVersion",L"0.18.0");prop(L"ProductCode",MSI_PRODUCT);
     prop(L"UpgradeCode",L"{0C6D6DB1-4546-4342-A203-3AC4E0675D4C}");
     prop(L"INSTALLLEVEL",L"1");prop(L"ARPPRODUCTICON",L"Bytecat.ico");prop(L"ARPNOMODIFY",L"1");
     prop(L"ARPNOREPAIR",L"1");prop(L"MSIFASTINSTALL",L"1");
@@ -85,13 +89,19 @@ int wmain(){
     sql(L"INSERT INTO `FeatureComponents` (`Feature_`,`Component_`) VALUES ('Monitor','App')");
     sql(L"CREATE TABLE `Registry` (`Registry` CHAR(72) NOT NULL, `Root` SHORT NOT NULL, `Key` CHAR(255) NOT NULL LOCALIZABLE, `Name` CHAR(255) LOCALIZABLE, `Value` CHAR(0) LOCALIZABLE, `Component_` CHAR(72) NOT NULL PRIMARY KEY `Registry`)");
     sql(L"INSERT INTO `Registry` (`Registry`,`Root`,`Key`,`Name`,`Value`,`Component_`) VALUES ('UserKey',1,'Software\\Bytecat','" MSI_INSTALL_KEY L"','[AppFolder]','App')");
+    // NeverOverwrite (128) + RegistryKeyPath (4) + 64bit (256). The marker
+    // survives a tray opt-out, so repair and upgrades leave that choice alone.
+    sql(L"INSERT INTO `Component` (`Component`,`ComponentId`,`Directory_`,`Attributes`,`KeyPath`) VALUES ('Startup','" MSI_STARTUP_COMPONENT L"','AppFolder',388,'StartupMarker')");
+    sql(L"INSERT INTO `FeatureComponents` (`Feature_`,`Component_`) VALUES ('Monitor','Startup')");
+    sql(L"INSERT INTO `Registry` (`Registry`,`Root`,`Key`,`Name`,`Value`,`Component_`) VALUES ('StartupMarker',1,'Software\\Bytecat','" MSI_STARTUP_MARK L"','#1','Startup')");
+    sql(L"INSERT INTO `Registry` (`Registry`,`Root`,`Key`,`Name`,`Value`,`Component_`) VALUES ('StartupRun',1,'Software\\Microsoft\\Windows\\CurrentVersion\\Run','" MSI_NAME L"','\"[#BytecatExe]\"','Startup')");
     sql(L"CREATE TABLE `File` (`File` CHAR(72) NOT NULL, `Component_` CHAR(72) NOT NULL, `FileName` CHAR(255) NOT NULL LOCALIZABLE, `FileSize` LONG NOT NULL, `Version` CHAR(72), `Language` CHAR(20), `Attributes` SHORT, `Sequence` SHORT NOT NULL PRIMARY KEY `File`)");
     auto file=[](wstring id,wstring name,wstring source,int seq){
         wstring size=to_wstring(filesystem::file_size(source));
         sql(L"INSERT INTO `File` (`File`,`Component_`,`FileName`,`FileSize`,`Attributes`,`Sequence`) VALUES ('"+id+L"','App','"+name+L"',"+size+L",512,"+to_wstring(seq)+L")");
     };
     file(L"BytecatExe",L"Bytecat.exe",L"obj\\package\\Bytecat.exe",1);
-    sql(L"UPDATE `File` SET `Version`='0.17.0.0',`Language`='1033' WHERE `File`='BytecatExe'");
+    sql(L"UPDATE `File` SET `Version`='0.18.0.0',`Language`='1033' WHERE `File`='BytecatExe'");
     file(L"CpuArt",L"CPU.PIX|CPU.pixel",L"build\\CPU.pixel",2);
     file(L"RamArt",L"RAM.PIX|RAM.pixel",L"build\\RAM.pixel",3);
     file(L"GpuArt",L"GPU.PIX|GPU.pixel",L"build\\GPU.pixel",4);
