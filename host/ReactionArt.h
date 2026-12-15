@@ -15,7 +15,8 @@ struct ReactionArt {
     bool wave()const{return kind==Reactions::Wave && ms<3270;}
     bool spill()const{return Reactions::overflow(kind);}
     bool song()const{return kind==Reactions::Sing && ms<4800;}
-    bool coversSky()const{return spin() || coffee() || wave() ||
+    bool hardware()const{return kind>=Reactions::Plug && kind<Reactions::Count;}
+    bool coversSky()const{return hardware() || spin() || coffee() || wave() ||
         (spill() && span(525,2700)) || (song() && ms>=300);}
 
     void paint(const pixel::Palette& palette,auto& plot)const{
@@ -23,7 +24,8 @@ struct ReactionArt {
                    mid=palette.border,dim=palette.divider;
         const auto eye=palette.accent[0],honey=palette.accent[1],
                    sky=palette.accent[2],rose=palette.accent[3];
-        constexpr unsigned gold=0xffcd77,pink=0xff9693;
+        const unsigned gold=palette.highlight(0xffcd77),pink=palette.highlight(0xff9693);
+        const unsigned iris=palette.highlight(eye);
         auto dot=[&](int x,int y,unsigned c){
             if(unsigned(x)<46 && unsigned(y)<17)plot(x,y,c);
         };
@@ -115,6 +117,35 @@ struct ReactionArt {
                 mouth=beat==3?Smile:beat==0?Open:Chirp;
             }
         }
+        // Hardware scenes share the cat silhouette, with distinct motion and props.
+        const bool prop=hardware() && ms>=225 && ms+300<Reactions::scenes[kind].duration;
+        const int bounce=beat==1?1:beat==3?-1:0;
+        if(prop){
+            dx=-2;dy=1;
+            switch(kind){
+            case Reactions::Plug:
+                mouth=Line;
+                if(ms>=1050){eyes=Happy;blush=true;ear=beat%2;y=1+bounce;}
+                break;
+            case Reactions::Unplug:
+                eyes=ms<750?Shut:Round;mouth=Open;ear=3;y=2;break;
+            case Reactions::LowBattery:
+                y=1+round(2*ramp(300,1200));eyes=ms<1600?Sleepy:Shut;ear=3;mouth=Line;break;
+            case Reactions::Offline:
+                mouth=Open;ear=3;dx=(ms/525)%2?-2:0;eyes=span(1125,1425)?Shut:Round;break;
+            case Reactions::Online:{
+                double hop=std::fmod((ms-225)/825.,1.);
+                y=2-round(3*4*hop*(1-hop));eyes=Happy;mouth=Open;blush=true;break;
+            }
+            case Reactions::Moving:
+                y=1+bounce;x=17-beat;eyes=Focused;mouth=Line;ear=beat%2;break;
+            case Reactions::FullDisk:
+                x=18;y=1+bounce;eyes=ms<1350?Round:Focused;mouth=Line;ear=3;break;
+            case Reactions::Cooling:
+                eyes=beat==3?Shut:Sleepy;mouth=Open;ear=3;dy=0;y=1+beat%2;break;
+            default:break;
+            }
+        }
         auto pen=[&](int a,int b,unsigned c){dot(x+a,y+b,c);};
         auto mark=[&](int a,int b,unsigned c,const char* s){stamp(x+a,y+b,c,s);};
         constexpr int edge[]={4,4,4,4,4,3,3,3,3,3,3,4,5,7,9};
@@ -131,15 +162,15 @@ struct ReactionArt {
         }
         mark(9,4,rim,"#########");mark(9,14,rim,"#########");
         for(int a:{6,16}){
-            if(eyes==Happy)mark(a,7,eye,".###./#...#");
+            if(eyes==Happy)mark(a,7,iris,".###./#...#");
             else if(eyes==Shut)mark(a,9,eye,"#####");
             else if(eyes==Sleepy)mark(a,8,eye,"#####/.###.");
             else if(eyes==Spiral)mark(a,6,honey,t%3?"#####/#...#/#.#.#/#.###/##...":"...##/###.#/#.#.#/#...#/#####");
             else if(eyes==Heart)heart(x+a,y+5);
-            else if(eyes==Focused)mark(a,6,eye,a==6?"##.../..##./...##/.###.":"...##/.##../##.../.###.");
+            else if(eyes==Focused)mark(a,6,iris,a==6?"##.../..##./...##/.###.":"...##/.##../##.../.###.");
             else{
                 int ex=a+1+dx,ey=7+dy;
-                mark(ex,ey,eye,"###/###/###");pen(ex+(dx>0?2:0),ey,white);
+                mark(ex,ey,iris,"###/###/###");pen(ex+(dx>0?2:0),ey,white);
             }
         }
         if(blush){mark(5,10,pink,"##");mark(20,10,pink,"##");}
@@ -160,6 +191,76 @@ struct ReactionArt {
             if(beans)stamp(u+1,v+2,pink,"#.#.#/.###.");
             else stamp(u+2,v+3,c,"#.#");
         };
+        if(prop){
+            switch(kind){
+            case Reactions::Plug:
+            case Reactions::Unplug:{
+                bool on=kind==Reactions::Plug;
+                int d=round(6*(on?1-ramp(300,1050):ramp(350,1000)));
+                // Cable held in the cat's mouth and a two-pin plug.
+                box(16+d,11,15-d,1,mid);box(29,12,4,1,white);
+                box(13+d,9,5,5,rim);box(10+d,10,3,1,white);box(10+d,12,3,1,white);
+                box(4,8,6,7,mid);box(6,9,3,5,bg);
+                if(on && !d){
+                    stamp(10,0,gold,"...##/..##./.##../#####/..##./.##../.#...");
+                    sparkle(3,3,white,beat%2==0);
+                }else if(!on && d==6)stamp(12,3,sky,"###/...#/..#./.#../..../.#..");
+                break;
+            }
+            case Reactions::LowBattery:
+                box(3,5,13,1,rim);box(3,12,13,1,rim);box(3,6,1,6,rim);box(15,6,1,6,rim);
+                box(16,7,2,4,rim);
+                if(beat<2)box(5,7,2,4,pink);
+                pad(20,11,rim);pad(36,11,rim);
+                break;
+            case Reactions::Offline:{
+                int d=round(3*ramp(225,825));
+                box(0,10,9-d,1,mid);box(12+d,10,10-d,1,mid);
+                box(5-d,8,5,5,rim);box(11+d,8,5,5,rim);
+                box(8-d,9,2,3,mid);box(11+d,9,2,3,mid);
+                if(d==3)stamp(8,1,pink,"#...#/.#.#./..#../.#.#./#...#");
+                pad(17,10,rim);break;
+            }
+            case Reactions::Online:
+                stamp(2,4,rim,"..#######../.#.......#./#.........#/...#####.../..#.....#../....###..../...#...#.../.....#.....");
+                box(7,12,2,2,iris);
+                sparkle(15,3+bounce,gold,true);pad(18,9+y,rim,true);pad(39,9+y,rim,true);
+                break;
+            case Reactions::Moving:{
+                int u=3+int((ms-225)/75)%8;
+                for(int n=0;n<3;n++){
+                    int a=u+4*n,b=9+bounce-(n==1?4:0);
+                    box(a,b,4,4,n==1?gold:sky);box(a+1,b+1,2,2,mid);dot(a,b,white);
+                }
+                pad(u-2,10+bounce,rim);pad(u+9,10+bounce,rim);
+                box(0,7,3+beat,1,dim);box(1,12,2,1,mid);break;
+            }
+            case Reactions::FullDisk:{
+                int v=7+bounce;
+                box(4,v-4,5,5,honey);box(10,v-2,5,3,sky);box(16,v-5,4,6,white);
+                box(3,v,18,8,mid);box(10,v,3,5,honey);
+                stamp(0,v-2,rim,"##...................##/..#.................#../...#################...");
+                pad(0,v+2,rim);pad(17,v+2,rim);
+                if(beat<2)stamp(18,0,gold,"##/##/##/../##");
+                break;
+            }
+            case Reactions::Cooling:{
+                int u=8+2*bounce;
+                box(u,8,2,7,mid);
+                for(int a=-5;a<=5;a++)for(int b=-5;b<=5;b++){
+                    int r=a*a+b*b;
+                    if(r>=21 && r<=29)dot(u+a,6+b,rim);
+                    else if(r<=16 && (beat%2?std::abs(a)==std::abs(b):a==0 || b==0))
+                        dot(u+a,6+b,sky);
+                }
+                box(u,6,2,2,iris);pad(u-2,11,rim);
+                for(int n=0;n<3;n++)box(14+(beat+n)%4,5+n*3,3,1,n==1?white:mid);
+                stamp(41,2+beat,sky,".#./.#./###/###/.#.");
+                break;
+            }
+            default:break;
+            }
+        }
         if(spill()){
             if(span(225,600)){
                 mark(4,10,bits,".##./#..#/.##.");mark(18,10,bits,".##./#..#/.##.");

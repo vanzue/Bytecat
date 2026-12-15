@@ -14,7 +14,7 @@ header{border-bottom:1px solid var(--line);padding:0 0 18px}
 .brand{gap:14px;font:700 17px Consolas,monospace;letter-spacing:2px;color:var(--bright)}
 .brand span{border-left:1px solid #484645;padding-left:15px;letter-spacing:0;color:#bcb8b3;font:15px 'Segoe UI',sans-serif}
 .brand b{color:var(--accent)}
-.theme{gap:5px}
+.theme{gap:5px;flex-wrap:wrap}
 button{cursor:pointer;font:inherit;color:inherit;border:1px solid transparent;background:transparent;border-radius:7px;transition:background .15s,color .15s;padding:8px 12px}
 button:hover{background:#343332}
 button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
@@ -84,7 +84,8 @@ footer button{padding:0;color:var(--accent);white-space:nowrap}
 const palettes = [
   ['#090e11','#f3fbf9','#c1d6d1','#89b3a4','#506e66','#76efb2','#ade2d3','#93dcf6','#c5acff'],
   ['#0c1024','#f7f7ff','#d0d7fa','#929cd4','#505889','#95caff','#90e6ef','#bfaaff','#e5baff'],
-  ['#20140f','#fff3df','#efd5b9','#d5a880','#855b42','#ffb36e','#ffdc93','#ff9c83','#eeb3aa']
+  ['#20140f','#fff3df','#efd5b9','#d5a880','#855b42','#ffb36e','#ffdc93','#ff9c83','#eeb3aa'],
+  ['#101010','#f8f8f8','#dadada','#929292','#525252','#e9e9e9','#bdbdbd','#dadada','#b4b4b4','#ff6426']
 ];
 const scenes = [
   ['Fast paws', 2400, 1170, 'Type in quick bursts', 'The taps speed up, the ears flatten and one last key gets an extra tap.', '12 taps in 2 s', '20 s'],
@@ -96,7 +97,7 @@ const scenes = [
 ];
 function drawCat(ctx,id,ms,palette,gesture={}) {
   const [bg,white,rim,mid,dim,eye,honey,sky,rose]=palette;
-  const gold='#ffcd77',pink='#ff9693';
+  const gold=palette[9]||'#ffcd77',pink=palette[9]||'#ff9693',iris=palette[9]||eye;
   const box=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h)};
   const dot=(x,y,c)=>box(x,y,1,1,c);
   function stamp(x,y,c,pattern) {
@@ -190,15 +191,15 @@ function drawCat(ctx,id,ms,palette,gesture={}) {
   }
   mark(9,4,rim,'#########');mark(9,14,rim,'#########');
   for(const a of [6,16]){
-    if(eyes==='happy')mark(a,7,eye,'.###./#...#');
+    if(eyes==='happy')mark(a,7,iris,'.###./#...#');
     else if(eyes==='shut')mark(a,9,eye,'#####');
     else if(eyes==='sleepy')mark(a,8,eye,'#####/.###.');
     else if(eyes==='spiral')mark(a,6,honey,t%3?'#####/#...#/#.#.#/#.###/##...':'...##/###.#/#.#.#/#...#/#####');
     else if(eyes==='heart')heart(x+a,y+5);
-    else if(eyes==='focus')mark(a,6,eye,a===6?'##.../..##./...##/.###.':'...##/.##../##.../.###.');
+    else if(eyes==='focus')mark(a,6,iris,a===6?'##.../..##./...##/.###.':'...##/.##../##.../.###.');
     else{
       const ex=a+1+dx,ey=7+dy;
-      mark(ex,ey,eye,'###/###/###');pen(ex+(dx>0?2:0),ey,white);
+      mark(ex,ey,iris,'###/###/###');pen(ex+(dx>0?2:0),ey,white);
     }
   }
   if(blush){mark(5,10,pink,'##');mark(20,10,pink,'##')}
@@ -364,9 +365,9 @@ for(const [i,s] of scenes.entries()){
   button.append(canvas,document.createTextNode(s[0]));
   button.onclick=()=>choose(i);choices.append(button);
 }
-['Terminal','Midnight','Ember'].forEach((name,i)=>{
+['Terminal','Midnight','Ember','Graphite'].forEach((name,i)=>{
   const button=document.createElement('button');button.textContent=name;
-  button.style.setProperty('--swatch',palettes[i][5]);button.onclick=()=>changeTheme(i);
+  button.style.setProperty('--swatch',palettes[i][9]||palettes[i][5]);button.onclick=()=>changeTheme(i);
   themes.append(button);
 });
 $('#live').onclick=()=>live?choose(selected):beginLive();

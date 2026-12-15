@@ -10,15 +10,22 @@ Right-click the tray cat to open the menu. The widget starts above other windows
 | --- | --- | --- |
 | Position | Any of the four corners | Top Right |
 | Display | Primary display or a specific monitor | Follow Primary Display |
-| Theme | Terminal, Midnight, Ember | Terminal |
+| Theme | Terminal, Midnight, Ember, Graphite | Terminal |
 | Layout | Standard or Compact | Standard |
+| Layout → GPU Temperature | Show or hide the temperature under GPU | On when available |
 | Widget Size | 62.5%, 75%, 87.5%, 100%, 125%, 150% | 75% |
 | Screen Margin | 0, 8, 16, 24, 32 device-independent pixels (DIP) | 16 DIP |
 | Background Opacity | 65%, 82%, 92%, 100% | 82% |
 
-**Standard** shows one minute of history for each row. **Compact** uses segmented bars for CPU and GPU, a continuous gauge for RAM, and tiles for VRAM. Turn individual charts back on from the same menu. Compact charts show the peak of each two-second interval.
+**Standard** shows one minute of history for CPU, RAM, GPU, and VRAM. The system disk shows read and write speeds by default. **Compact** uses segmented bars for CPU and GPU, a continuous gauge for RAM, and tiles for VRAM. Turn individual charts back on from the same menu. Compact charts show the peak of each two-second interval.
 
-With all four rows, Standard measures 320 × 312 DIP at full widget size. Compact starts at 272 × 232 DIP and adds 20 DIP for each chart. At 150% Windows scaling and the default 75% widget size, Standard occupies 360 × 351 physical pixels. The default margin is 24 physical pixels because widget size does not affect the margin.
+With all five rows and disk rates, Standard measures 320 × 360 DIP at full widget size. Compact starts at 272 × 268 DIP and adds 20 DIP for each chart. At 150% Windows scaling and the default 75% widget size, Standard occupies 360 × 405 physical pixels. The default margin is 24 physical pixels because widget size does not affect the margin.
+
+### Graphite
+
+Choose **Theme → Graphite** for a charcoal background, white numbers, and gray charts. A single vivid orange highlights the cursor, the sun, and the cat's eyes. At night, the moon turns silver.
+
+![Graphite in Standard by day and Compact at night, with sample readings](graphite.png)
 
 ### Startup and recovery
 
@@ -35,14 +42,28 @@ With all four rows, Standard measures 320 × 312 DIP at full widget size. Compac
 | CPU | Share of processor time spent busy between samples. Task Manager may use a different calculation. |
 | RAM | Physical memory in use as a percentage of total physical memory. |
 | GPU | Usage of the busiest engine across adapters. Bytecat groups Windows GPU Engine counters by adapter and physical engine, adds the process contributions, then takes the highest result. |
+| GPU °C | The temperature of the discrete GPU selected for VRAM. On integrated-only systems Bytecat uses the first integrated GPU with a supported sensor. |
 | VRAM | Dedicated memory in use on the discrete adapter with the most dedicated memory. Bytecat matches its DXCore adapter ID to the Windows GPU Adapter Memory counter. |
+| SSD or DSK | Active time for the Windows volume. R and W show read and write rates. The two drive lights correspond to reads on the left and writes on the right. |
 | ↓ and ↑ | Download and upload rates across active Ethernet and Wi-Fi interfaces. Units are decimal. Virtual interfaces can count the same traffic more than once. |
 
 GPU activity and VRAM can refer to different adapters. A busy GPU can have plenty of free VRAM. Integrated-only systems omit the dedicated VRAM row. If GPU counters are unavailable, both graphics rows can disappear. A temporary gap shows `--` and leaves a break in the chart. After 15 consecutive misses, the affected row hides until readings return.
 
+**Layout → GPU Temperature** controls the small reading under the GPU label. Bytecat checks the sensor about every three seconds while visible. If the driver provides no valid reading, the label stays centered. On hybrid laptops the busiest engine can be on a different GPU from the temperature sensor.
+
+### Metrics and details
+
+![Graphite with memory usage, GPU and SSD temperatures, and disk rates using sample data](system-disk.png)
+
+- Choose **Metrics** in the tray menu to hide individual rows or the network footer. Toggle **RAM Amount** and **VRAM Amount** independently to show or hide each capacity label. **Metrics → Memory Display → Used** is the default for both. Select **Available** to see the remaining amounts. G and T stand for GiB and TiB. Percentages and charts always show usage.
+- **System Disk** follows the Windows volume. SSD identifies a device reporting no seek penalty. DSK is the generic label. Bytecat only shows disk temperature when the volume maps to one physical drive with a valid sensor. It checks about every 30 seconds while visible.
+- Compact rate suffixes K, M, and G stand for KB/s, MB/s, and GB/s. Turn off **Disk Read / Write Rates** to use an activity chart in Standard or a bar in Compact. **Layout → Disk Chart** restores the compact history.
+- Open **Current Readings** for a snapshot of battery level, power source, energy saver, free disk space, and average disk transfer latency. Free space updates once per minute. Power changes use Windows notifications. Missing sources are omitted.
+- **Busiest Logical Processor** and **Committed Memory** are opt-in under **Metrics**. The first adds the highest valid logical processor sample below CPU. The second shows committed memory as a share of the system commit limit in **Current Readings**. Missing readings can cause gaps.
+
 ## Pixel icons
 
-Choose **Pixel Icons** and a metric to select **Running Cat**, **Liquid Gauge**, **Fan**, **Signal Bars**, **Pixel Matrix**, **Memory Stack**, **Custom (.pixel)**, or **None**. The tray cat always follows CPU activity. **Preview All Icons (10 s)** animates the icons while the values and charts continue to show live samples.
+Choose **Pixel Icons** and a metric to select **Running Cat**, **Liquid Gauge**, **Fan**, **Signal Bars**, **Pixel Matrix**, **Memory Stack**, **Drive Lights** (disk only), **Custom (.pixel)**, or **None**. The tray cat always follows CPU activity. **Preview All Icons (10 s)** animates the icons while the values and charts continue to show live samples.
 
 | Default icon | Behavior |
 | --- | --- |
@@ -50,10 +71,11 @@ Choose **Pixel Icons** and a metric to select **Running Cat**, **Liquid Gauge**,
 | RAM · Liquid Gauge | The water level follows memory usage. Waves and bubbles update every 225 ms or 150 ms under heavier load. |
 | GPU · Fan | Stops at a displayed 0%. Runs at 0.5, 2.5, and 4 frames per second at 1%, 5%, and 10% usage. Reaches 20 frames per second at 75%. |
 | VRAM · Memory Stack | Fills three layers from the bottom up in 24 steps. The chart shows 30 two-second peaks. The original 6 × 6 Pixel Matrix is still available. |
+| SSD · Drive Lights | The left light shows reads and the right light shows writes. Transfers of at least 1 MB/s pulse once per second. |
 
 ### Make a custom icon
 
-Edit `CPU.pixel`, `RAM.pixel`, or `GPU.pixel` beside the executable, or create `VRAM.pixel`. Start with the [sample files](../assets). Use 16 rows of 16 characters each, saved as ASCII or UTF-8 without a byte order mark.
+Edit `CPU.pixel`, `RAM.pixel`, or `GPU.pixel` beside the executable, or create `VRAM.pixel` or `Disk.pixel`. Start with the [sample files](../assets). Use 16 rows of 16 characters each, saved as ASCII or UTF-8 without a byte order mark.
 
 | Character | Pixel |
 | --- | --- |
@@ -108,6 +130,16 @@ Open **Companion → Preview Special Reaction** to try any reaction. Turn off **
 | RAM Overflow | RAM reaches 90%. The cat sprays droplets. | At least 30 seconds |
 | VRAM Overflow | VRAM reaches 90%. The cat spits out bouncing pixels. | At least 30 seconds |
 | Sing Along | A media session starts playing. The cat sings for about five seconds. | Every 30 seconds during continuous playback |
+| Plugged In | The cat brings a cable when AC power returns. | 12 seconds |
+| Unplugged | AC power disconnects. | 12 seconds |
+| Low Battery | Below 15% while unplugged. Re-arms at 20% or on AC. | Five minutes |
+| Lost Connection | Windows changes from online to offline, local only, or limited for three consecutive samples. | 30 seconds |
+| Back Online | Windows reports internet access for three consecutive samples after a disconnect. | 30 seconds |
+| Moving Blocks | Disk activity reaches 85% for five samples. Re-arms below 60%. | 90 seconds |
+| Out of Space | Less than 5% free on the Windows volume. Re-arms at 8%. | Ten minutes |
+| Cooling Off | GPU temperature stays at or above 82°C for five one-second samples. Re-arms below 75°C. | Two minutes |
+
+With **Metrics → Network** enabled, check **Current Readings → Internet** for the latest [Windows connectivity hint](https://learn.microsoft.com/windows/win32/api/netioapi/nf-netioapi-getnetworkconnectivityhint). Bytecat checks it once per second and sends no internet probes. Windows can take time to detect a change. The first known state sets a baseline. Unknown readings interrupt the three-sample count. Local network transfers can continue while the internet is offline. The temperature threshold is an animation cue.
 
 Fast Paws and Big Stretch require typing reactions. Seeing Stars requires mouse tracking. Active time pauses after one idle minute and resets after three idle minutes or when you hide the cat. Manual previews pause active time and do not consume a cooldown.
 

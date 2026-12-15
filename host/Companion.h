@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "Interaction.h"
 #include "ReactionArt.h"
 #include <algorithm>
@@ -63,6 +63,8 @@ struct Companion {
         // Schedule only the end of brief gestures; the existing one-second tick starts them.
         if(!IsWindowVisible(w) || mode>=2 || demo)return;
         if(data.count)activity.reactions.pressure(now,data.history[1].back(),data.history[3].back());
+        activity.reactions.status(now,{data.details.ac,data.details.battery,data.internetState(),data.gpuCelsius,
+            data.disk.busy,data.disk.totalBytes?float(100.*data.disk.freeBytes/data.disk.totalBytes):-1.f});
         if(hasIdle)activity.reactions.sample(now,local.wHour,idle);
         activity.reactions.media(now,playing);
         activity.refresh(w,now);
@@ -87,7 +89,7 @@ struct Companion {
         auto [m,s,t,blink,flick]=pose;
         if(mode==3)return;
         const unsigned mint=colors.accent[0], ice=colors.accent[2];
-        constexpr unsigned gold=0xffcb83, peach=0xff9588;
+        const unsigned gold=colors.highlight(0xffcb83),peach=colors.highlight(0xff9588);
         auto stamp=[&](int x,int y,unsigned color,const char* pattern){
             int col=x;
             for(auto p=pattern;*p;p++){
@@ -119,7 +121,7 @@ struct Companion {
         const bool nap=m==Asleep;
         const bool tilt=(m==Curious || m==Welcome);
         int x=19,y=action.paw?0:nap?2:(m==Proud || m==Welcome) && t%3==1?0:1;
-        const unsigned rim=nap?colors.border:m==Hot?gold:colors.secondary;
+        const unsigned rim=nap?colors.border:m==Hot && !colors.spot?gold:colors.secondary;
         auto pen=[&](int a,int b,unsigned color){dot(x+a,y+b,color);};
         auto mark=[&](int a,int b,unsigned color,const char* pattern){stamp(x+a,y+b,color,pattern);};
         // Fill the silhouette behind the eyes for contrast over light wallpapers.
@@ -145,7 +147,7 @@ struct Companion {
         }
         mark(9,4,rim,"#########");
         mark(9,14,rim,"#########");
-        unsigned eye=m==Hot?gold:m==Drowsy || nap?ice:mint;
+        unsigned eye=m==Hot?gold:m==Drowsy || nap?ice:colors.highlight(mint);
         for(int a:{6,16}){
             bool right=a==16;
             if(nap || (blink && m!=Welcome))mark(a,9,eye,"#####");
@@ -160,7 +162,7 @@ struct Companion {
             case Hot:mark(a,6,eye,right?"...##/.##../#..../.##../...##":"##.../..##./....#/..##./##...");break;
             case Proud:mark(a,7,eye,".###./#...#");break;
             case Drowsy:mark(a,8,eye,"#####/.###.");break;
-            case Welcome:mark(a,5,0xff9eae,".#.#./#####/#####/.###./..#..");break;
+            case Welcome:mark(a,5,colors.highlight(0xff9eae),".#.#./#####/#####/.###./..#..");break;
             default:break;
             }
         }
@@ -184,7 +186,7 @@ struct Companion {
             mark(12,11,ice,".#./#.#");
             if(nap)mark(-5,3-int(t%3),ice,"####/...#/..#./.#../####");
         }else{
-            mark(10,11,eye,"#..#..#/.##.##.");
+            mark(10,11,mint,"#..#..#/.##.##.");
             if(m==Proud || m==Welcome){
                 mark(5,10,peach,"##");mark(20,10,peach,"##");
                 if(m==Proud)mark(-5,3,mint,t%2?".#./###/.#.":".../.#.");

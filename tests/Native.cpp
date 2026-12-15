@@ -1,4 +1,4 @@
-﻿#include "../host/Main.cpp"
+#include "../host/Main.cpp"
 #include <cstdio>
 #include <thread>
 #include <vector>
@@ -151,16 +151,87 @@ static bool testReactions(bool exportFrames){
     alerts.pressure(120000,100,100);
     alerts.media(120000,true);
     if(alerts.pose(120000).kind!=R::None)return false;
-    // Per-scene FNV digests of the original six from Companion-Studio.html.
-    constexpr unsigned reference[][R::Count]={
-        {0xd70fd40fu,0x848d8548u,0xf03c0bf1u,0xfc46319du,0xe71ef45du,0xe5c94804u,0x8a39d904u,0x5b9cb36eu,0x5383bf4au},
-        {0x18c70b31u,0xb55916c0u,0xc2376a83u,0xec18f7fcu,0x7d872497u,0x10a9ea99u,0xbc409990u,0xeeca8d5du,0x8e24fcfau},
-        {0xf26ac7fau,0xce8a4cdcu,0x3bf6f60du,0x33e0d3ccu,0xe3a9bec5u,0x73dd020au,0xa64daf6au,0x109bc08bu,0x7fdff896u}
+    // A virtual NIC may stay up throughout the transition. Throughput must
+    // not prevent the Internet reaction, even with a gap in Windows hints.
+    R network;
+    network.configure(true,false,false);
+    Sampler traffic;
+    traffic.connected=true;
+    auto observe=[&](unsigned tick,NL_NETWORK_CONNECTIVITY_LEVEL_HINT level){
+        traffic.connectivity=level;
+        R::Signals sample;
+        sample.internet=traffic.internetState();
+        network.status(tick*1000,sample);
+        return network.pose(tick*1000).kind;
     };
+    if(observe(1,NetworkConnectivityLevelHintInternetAccess)!=R::None ||
+       observe(2,NetworkConnectivityLevelHintLocalAccess)!=R::None ||
+       observe(3,NetworkConnectivityLevelHintUnknown)!=R::None ||
+       observe(4,NetworkConnectivityLevelHintNone)!=R::None ||
+       observe(5,NetworkConnectivityLevelHintLocalAccess)!=R::None ||
+       observe(6,NetworkConnectivityLevelHintConstrainedInternetAccess)!=R::Offline)return false;
+    if(observe(10,NetworkConnectivityLevelHintHidden)!=R::None ||
+       observe(11,NetworkConnectivityLevelHintInternetAccess)!=R::None ||
+       observe(12,NetworkConnectivityLevelHintInternetAccess)!=R::None ||
+       observe(13,NetworkConnectivityLevelHintInternetAccess)!=R::Online)return false;
+    R device;
+    device.configure(true,false,false);
+    R::Signals sig{1,100,1,44,0,50};
+    device.status(1000,sig);
+    if(device.pose(1000).kind!=R::None)return false;
+    sig.ac=0;
+    device.status(2000,sig);
+    if(device.pose(2000).kind!=R::Unplug)return false;
+    sig.ac=1;
+    device.status(5000,sig);
+    if(device.pose(5000).kind!=R::Plug)return false;
+    sig.ac=0;sig.battery=14;
+    device.status(8000,sig);
+    if(device.pose(8000).kind!=R::LowBattery)return false;
+    sig.internet=0;
+    device.status(12000,sig);
+    device.status(13000,sig);
+    if(device.pose(13000).kind!=R::None)return false;
+    sig.internet=1;device.status(14000,sig);
+    sig.internet=0;
+    for(int i=15;i<=17;i++)device.status(i*1000,sig);
+    if(device.pose(17000).kind!=R::Offline)return false;
+    sig.internet=1;
+    for(int i=18;i<=21;i++)device.status(i*1000,sig);
+    if(device.pose(21000).kind!=R::Online)return false;
+    sig.busy=85;
+    for(int i=24;i<=28;i++)device.status(i*1000,sig);
+    if(device.pose(28000).kind!=R::Moving)return false;
+    sig.freePercent=4;
+    device.status(32000,sig);
+    if(device.pose(32000).kind!=R::FullDisk)return false;
+    sig.gpuC=83;
+    for(int i=33;i<=37;i++)device.status(i*1000,sig);
+    if(device.pose(37000).kind!=R::Cooling)return false;
+    device.status(700000,sig);
+    if(device.pose(700000).kind!=R::None)return false;
+    sig.gpuC=74;sig.busy=0;sig.battery=21;sig.freePercent=10;
+    device.status(701000,sig);
+    if(device.hot || device.moving || device.low || device.full)return false;
+    device.configure(false,false,false);
+    device.status(702000,{0,10,0,90,100,0});
+    if(device.pose(702000).kind!=R::None)return false;
+    // Frame digests lock each scene and palette to its reviewed pixel art.
+    constexpr unsigned reference[][R::Count]={
+        {0xd70fd40fu,0x848d8548u,0xf03c0bf1u,0xfc46319du,0xe71ef45du,0xe5c94804u,0x8a39d904u,0x5b9cb36eu,0x5383bf4au,
+         0x5875531du,0xcf5d38e8u,0x759bed2bu,0x8b9bb02bu,0x71de541fu,0x87fa5152u,0xa764354du,0x77c27399u},
+        {0x18c70b31u,0xb55916c0u,0xc2376a83u,0xec18f7fcu,0x7d872497u,0x10a9ea99u,0xbc409990u,0xeeca8d5du,0x8e24fcfau,
+         0xa5a1daf6u,0x289097ccu,0xb49da9d5u,0x2d6fd254u,0xa73e252cu,0x69188638u,0x955bb9aeu,0xf1d5f781u},
+        {0xf26ac7fau,0xce8a4cdcu,0x3bf6f60du,0x33e0d3ccu,0xe3a9bec5u,0x73dd020au,0xa64daf6au,0x109bc08bu,0x7fdff896u,
+         0xc973048du,0x50c928b4u,0xa8cbd1c7u,0x4c2815b1u,0xde88c711u,0x5216b94cu,0xe4573debu,0xd6f00ad7u},
+        {0xbc0e8d1eu,0x9c2f04d6u,0x81e1cd2bu,0x7fd6ed83u,0xf8081820u,0x6fe45725u,0xc9f0142au,0xef87e4a3u,0xfe555b6du,
+         0xcafdad51u,0xcac6b861u,0x0f89768du,0x6007e2c8u,0x6532f4c2u,0x696be6a3u,0xcdb6b359u,0xd68480ccu}
+    };
+    static_assert(std::size(reference)==Placement::themeCount);
     int frames=0;
     FILE* stream=nullptr;
     if(exportFrames && fopen_s(&stream,"obj/reactions.bin","wb"))return false;
-    for(int theme=0;theme<3;theme++)for(int scene=0;scene<R::Count;scene++){
+    for(int theme=0;theme<Placement::themeCount;theme++)for(int scene=0;scene<R::Count;scene++){
         unsigned hash=2166136261u;
         for(unsigned ms=0;ms<R::scenes[scene].duration;ms+=75){
             unsigned pixels[46*17]{};
@@ -172,7 +243,10 @@ static bool testReactions(bool exportFrames){
                 },{},pixel::themes[theme].palette,R::frame(R::Kind(scene),ms));
             if(clipped)return false;
             if(stream && theme==0 && scene>=R::RamSpill)fwrite(pixels,sizeof(pixels),1,stream);
-            for(auto c:pixels)hash=(hash^c)*16777619u;
+            for(auto c:pixels){
+                if(theme==3 && c!=pixel::graphite.spot && (c>>8)!=(c&0xffff))return false;
+                hash=(hash^c)*16777619u;
+            }
             ++frames;
         }
         if(hash!=reference[theme][scene]){
@@ -181,7 +255,7 @@ static bool testReactions(bool exportFrames){
         }
     }
     if(stream)fclose(stream);
-    printf("9 reactions and cooldowns, %d frames checked across 3 themes\n",frames);
+    printf("17 reactions and cooldowns, %d frames checked across %d themes\n",frames,Placement::themeCount);
     return true;
 }
 
@@ -194,6 +268,9 @@ int main(int argc,char** argv){
     if(argc>1 && !strcmp(argv[1],"--media"))return mediaTest();
     if(!testReactions(argc>1 && !strcmp(argv[1],"--themes")))return 66;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    bool referenceFrames=argc>1 && !strcmp(argv[1],"--d2d-themes");
+    if(referenceFrames && FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED,card.factory.GetAddressOf())))return 97;
+    if(argc>1 && !strcmp(argv[1],"--auto"))card.backend=D2D1_RENDER_TARGET_TYPE_DEFAULT;
     if(!card.init()) return 1;
     Interaction probe;
     int directions=0;
@@ -226,6 +303,16 @@ int main(int argc,char** argv){
         if(bool(sky)!=(mode==0||mode==2) || bool(face)!=(mode<=1))return 43;
     }
     printf("8 moods, 4 modes passed\n");
+    for(int sky=0;sky<4;sky++)for(int mood=0;mood<Companion::Count;mood++){
+        bool unexpected=false;
+        int spots=0;
+        Companion::paint({Companion::Mood(mood),Companion::Sky(sky),0,false,false},0,
+            [&](int,int,unsigned c){
+                if(c==pixel::graphite.spot)++spots;
+                else if((c>>8)!=(c&0xffff))unexpected=true;
+            },{},pixel::graphite);
+        if(unexpected || (sky==Companion::Day && !spots))return 86;
+    }
     RECT area{-2560,40,0,1400};
     int cases=0;
     for(bool compact:{false,true})for(int dpi:{96,120,144,168,192})for(int c=0;c<4;c++)
@@ -252,24 +339,69 @@ int main(int argc,char** argv){
     }
     Placement cfg;
     auto displays=cfg.displays();
-    for(int command:{2,6,185,403,414,424,192,501,431,441,442,444,456,457})cfg.change(command,displays);
+    for(int command:{2,6,185,403,414,424,192,501,431,441,442,444,446,456,457})cfg.change(command,displays);
     wchar_t cwd[MAX_PATH]{};
     GetCurrentDirectoryW(MAX_PATH,cwd);
     auto fileName=std::wstring(cwd)+L"\\obj\\roundtrip.ini";
     cfg.save(fileName);
     Placement copy;
     copy.load(fileName);
+    if(copy.gpuTemperature)return 90;
     if(copy.pass || copy.pinned || copy.corner!=3 || copy.scale!=10 || copy.margin!=32 ||
        copy.opacity!=92 || copy.device!=displays[0].name || copy.theme!=1 || !copy.compact)return 26;
     cfg.change(432,displays);
     cfg.save(fileName);
     copy.load(fileName);
     if(copy.theme!=2 || copy.reactions || copy.sing)return 64;
+    cfg.change(433,displays);
+    cfg.save(fileName);
+    copy.load(fileName);
+    if(copy.theme!=3 || &pixel::themes[copy.theme].palette!=&pixel::graphite)return 83;
+    for(int frame=-1;frame<8;frame++){
+        auto icon=pixel::icon(frame,pixel::graphite);
+        if(!icon)return 84;
+        DestroyIcon(icon);
+    }
     if(!copy.chart(0) || copy.chart(1) || !copy.chart(2) || copy.chart(3) || copy.designHeight()!=272)return 61;
     copy.updateRows(false,false,true);
     if(copy.designHeight()!=180)return 62;
     copy.change(7,displays);
+    if(!copy.gpuTemperature)return 87;
+    if(VramMeter::degrees(0)!=-1 || VramMeter::degrees(NAN)!=-1 || VramMeter::degrees(151)!=-1 ||
+       VramMeter::degrees(44.2f)!=44 || VramMeter::degrees(99.6f)!=100)return 88;
     if(copy.theme!=0 || copy.compact || copy.rows!=2 || copy.compactCharts || !copy.reactions)return 56;
+    Placement metricsCfg;
+    metricsCfg.updateDisk(true,true);
+    if(metricsCfg.designHeight()!=360 || metricsCfg.enabled(Placement::PeakCore))return 91;
+    for(int id:{Placement::Gpu,Placement::Network,Placement::DiskRates,Placement::Commit})
+        metricsCfg.change(600+id,displays);
+    metricsCfg.save(fileName);copy.load(fileName);
+    copy.updateRows(true,true,true);
+    copy.updateDisk(true,true);
+    if(copy.metrics!=metricsCfg.metrics || copy.designHeight()!=280 || copy.visibleRow(2) || !copy.visibleRow(4))return 92;
+    for(int i=0;i<14;i++)if(copy.updateDisk(false))return 93;
+    if(!copy.updateDisk(false) || copy.visibleRow(4) || !copy.updateDisk(true))return 94;
+    char amount[16];
+    Card::capacity(amount,24ull<<30);
+    if(strcmp(amount,"24.0G"))return 95;
+    Card::capacity(amount,128ull<<30);
+    if(strcmp(amount,"128G"))return 96;
+    if(metricsCfg.showAvailable || copy.showAvailable)return 98;
+    Sampler memory;
+    memory.totalRam=32ull<<30;
+    memory.availableRam=20ull<<30;
+    memory.vram.capacity=24137ull<<20;
+    memory.vram.used=1399ull<<20;
+    Card::capacity(amount,memory.vramBytes(copy.showAvailable));
+    if(strcmp(amount,"1.4G") || memory.ramBytes(copy.showAvailable)!=(12ull<<30))return 99;
+    metricsCfg.change(621,displays);
+    metricsCfg.save(fileName);copy.load(fileName);
+    Card::capacity(amount,memory.vramBytes(copy.showAvailable));
+    if(!copy.showAvailable || strcmp(amount,"22.2G") || memory.ramBytes(copy.showAvailable)!=(20ull<<30))return 100;
+    copy.change(620,displays);
+    if(copy.showAvailable || copy.metrics!=metricsCfg.metrics)return 101;
+    memory.vram.used=memory.vram.capacity+1;
+    if(memory.vramBytes(true) || memory.vramBytes(false)!=memory.vram.capacity)return 102;
     char rate[32];
     if(strcmp(Card::formatRate(999900,true,rate),"MB/S") || strcmp(rate,"1.0"))return 57;
     if(strcmp(Card::formatRate(123400000,true,rate),"MB/S") || strcmp(rate,"123"))return 58;
@@ -282,8 +414,8 @@ int main(int argc,char** argv){
     for(int k=0;k<4;k++){metrics[k].szName=names[k];metrics[k].FmtValue.doubleValue=20+k;}
     if(GpuMeter::busiest(metrics,4)!=41 || GpuMeter::busiest(nullptr,0)!=-1)return 21;
     tray.sprites.refresh();
-    for(int j=0;j<4;j++){
-        for(int v=0;v<=Sprites::Stack;v++){
+    for(int j=0;j<5;j++){
+        for(int v=0;v<=(j==4?Sprites::Drive:Sprites::Stack);v++){
             tray.sprites.select(j,v);
             int painted=0;
             auto cb=[&](int,int,int,int,unsigned){painted++;};
@@ -321,7 +453,9 @@ int main(int argc,char** argv){
     int running=0;
     for(int i=0;i<=seconds;i++){
         if(i) Sleep(1000);
-        card.data.sample();
+        card.data.sample(i!=2);
+        if(i==2 && card.data.gpuCelsius!=-1)return 89;
+        if(i)printf("GPU temperature: %d C (-1 if absent or disabled) | ",card.data.gpuCelsius);
         if(i)printf("GPU %.2f%% VRAM %.2f%% (%.1f / %.1f MiB)\n",card.data.history[2].back(),card.data.history[3].back(),card.data.vram.used/1048576.,card.data.vram.capacity/1048576.);
         if(load && !i){
             until=GetTickCount64()+10000;
@@ -341,7 +475,7 @@ int main(int argc,char** argv){
             card.frame=i%8;
         }
         card.render(win);
-        if(!card.target) return 3;
+        if(!card.layer.bytes) return 3;
     }
     for(auto& worker:workers) worker.join();
     if(load && !running) return 15;
@@ -350,7 +484,7 @@ int main(int argc,char** argv){
         const auto saved=card.data.history;
         card.data.history[2].back()=card.data.history[3].back()=-1;
         card.render(win);
-        if(!card.target || card.data.history[1]!=saved[1] || card.data.history[0]!=saved[0])return 44;
+        if(!card.layer.bytes || card.data.history[1]!=saved[1] || card.data.history[0]!=saved[0])return 44;
         card.data.history=saved;
         card.render(win);
         puts("Unavailable GPU and VRAM render passed");
@@ -378,7 +512,7 @@ int main(int argc,char** argv){
         fwrite(&w,4,1,file);fwrite(&h,4,1,file);
         for(int i=0;i<160;i++){
             card.render(win,t+100*i);
-            if(!card.target)return 45;
+            if(!card.layer.bytes)return 45;
             fwrite(card.layer.bytes,4,w*(h*(Placement::header+1)/tray.designHeight()),file);
         }
         fclose(file);
@@ -388,7 +522,7 @@ int main(int argc,char** argv){
         fwrite(&w,4,1,file);fwrite(&h,4,1,file);
         for(int i=0;i<160;i++){
             card.render(win,t+50*i);
-            if(!card.target)return 49;
+            if(!card.layer.bytes)return 49;
             fwrite(card.layer.bytes,4,w*(h*(Placement::header+1)/tray.designHeight()),file);
         }
         fclose(file);
@@ -437,7 +571,7 @@ int main(int argc,char** argv){
         for(auto& clock:card.clocks)clock={};
         for(int i=0;i<48;i++){
             card.render(win,start+i*50);
-            if(!card.target || card.clocks[3].phase!=unsigned(i/2) || card.clocks[2].phase!=unsigned(i) ||
+            if(!card.layer.bytes || card.clocks[3].phase!=unsigned(i/2) || card.clocks[2].phase!=unsigned(i) ||
                 card.clocks[1].phase!=unsigned(i/3) || card.clocks[0].phase!=unsigned(i*2/3))return 34;
             if(argc>1 && !strcmp(argv[1],"--frames")){
                 BitBlt(dc,0,0,w,h,card.layer.dc,0,0,SRCCOPY);
@@ -458,7 +592,7 @@ int main(int argc,char** argv){
     for(int level:{65,82,92,100}){
         tray.opacity=level;
         card.render(win);
-        if(!card.target) return 20;
+        if(!card.layer.bytes) return 20;
         int bg=card.layer.bytes[w*20+w/2]>>24,fg=card.layer.bytes[0]>>24;
         printf("opacity %d bg %d fg %d\n",level,bg,fg);
         ok=ok && abs(bg-MulDiv(level,255,100))<=1 && fg==255;
@@ -511,7 +645,7 @@ int main(int argc,char** argv){
     if(!tray.updateRows(true,true) || tray.rows!=4)return 52;
     for(int i=0;i<14;i++)if(tray.updateRows(false,false))return 53;
     if(!tray.updateRows(false,false) || tray.rows!=2)return 54;
-    const bool themes=argc>1 && !strcmp(argv[1],"--themes");
+    const bool themes=referenceFrames || (argc>1 && !strcmp(argv[1],"--themes"));
     if(themes){
         card.data.count=60;
         card.data.connected=true;
@@ -527,17 +661,30 @@ int main(int argc,char** argv){
         }
         card.data.history[0].back()=6;
         card.data.history[2].back()=36;
+        card.data.gpuCelsius=45;
+        card.data.totalRam=32ull<<30;
+        card.data.availableRam=uint64_t(.52*card.data.totalRam);
+        card.data.vram.capacity=24ull<<30;
+        card.data.vram.used=6ull<<30;
+        card.data.vramValue=25;
+        card.data.disk.solid=true;
+        card.data.disk.celsius=43;
+        card.data.disk.read=12340000;
+        card.data.disk.write=438000;
+        card.data.history[4].back()=7;
         tray.opacity=82;
     }
     int layouts=0;
-    for(int theme=0;theme<Placement::themeCount;theme++)for(int layout:{0,1,2})for(int rows:{2,3,4}){
+    for(int theme=0;theme<Placement::themeCount;theme++)for(int layout:{0,1,2})for(int rows:{2,3,4})for(int diskMode:{0,1,2}){
     tray.change(430+theme,displays);
     if(&card.palette()!=&pixel::themes[theme].palette)return 65;
     tray.compact=layout!=0;
     tray.compactCharts=layout==2?5:0;
     tray.updateRows(rows>=3,rows==4,true);
+    tray.updateDisk(diskMode>0,true);
+    if(tray.rates()!=(diskMode!=2))tray.change(600+Placement::DiskRates,displays);
     const int extra=layout==2?(rows==2?20:40):0;
-    if(tray.rows!=rows || tray.designHeight()!=88+(tray.compact?36:56)*rows+extra)return 55;
+    if(tray.rows!=rows || tray.designHeight()!=88+(tray.compact?36:56)*rows+extra+(diskMode==0?0:tray.compact?36:diskMode==1?48:56))return 55;
     for(int size:Placement::sizes){
         tray.scale=size;
         for(int c=0;c<4;c++){
@@ -546,9 +693,14 @@ int main(int argc,char** argv){
             card.render(test);
             RECT r{},goal=tray.current();
             GetWindowRect(test,&r);
-            if(!card.target || !EqualRect(&r,&goal) || card.layer.size.cx!=r.right-r.left || card.layer.size.cy!=r.bottom-r.top)return 32;
+            if(!card.layer.bytes || !EqualRect(&r,&goal) || card.layer.size.cx!=r.right-r.left || card.layer.size.cy!=r.bottom-r.top)return 32;
             ++layouts;
-            if(themes && c==0 && rows==4){
+            if(themes && c==0 && rows==4 && diskMode==1){
+                // Compare identical poses regardless of rendering speed or machine load.
+                for(auto& clock:card.clocks)clock={};
+                card.cat.blinkAt=card.cat.twitchAt=0;
+                card.cat.activity.clear();
+                card.render(test,30000);
                 auto saveFrame=[&](const char* name){
                     if(fopen_s(&file,name,"wb"))return false;
                     auto dim=card.layer.size;
@@ -559,15 +711,24 @@ int main(int argc,char** argv){
                 char path[80];
                 sprintf_s(path,"obj/theme-%d-%d-%d.bin",theme,layout,size);
                 if(!saveFrame(path))return 60;
+                if(theme==3 && size==7){
+                    card.cat.sky=Companion::Day;
+                    card.render(test,30000);
+                    sprintf_s(path,"obj/graphite-day-%d.bin",layout);
+                    if(!saveFrame(path))return 85;
+                    card.cat.sky=Companion::Night;
+                }
                 if(size==5){
                     const auto saved=card.data.history;
+                    card.data.gpuCelsius=100;
                     for(auto& history:card.data.history)history.back()=100;
                     tray.opacity=65;
                     card.data.connected=false;
-                    card.render(test);
+                    card.render(test,30000);
                     sprintf_s(path,"obj/limit-%d-%d.bin",theme,layout);
                     if(!saveFrame(path))return 63;
                     card.data.history=saved;
+                    card.data.gpuCelsius=45;
                     card.data.connected=true;
                     tray.opacity=82;
                 }

@@ -4,9 +4,9 @@ A lightweight desktop monitor for Windows 11 with a pixel cat that reacts to sys
 
 [Download the latest release](https://github.com/vanzue/Bytecat/releases/latest) · [User guide](docs/Guide.md) · [Build from source](docs/Development.md)
 
-![Bytecat in Terminal, Midnight, and Ember, each shown in three layouts](docs/themes.png)
+![Bytecat in Terminal, Midnight, Ember, and Graphite, each shown in three layouts](docs/themes.png)
 
-The rows show **Terminal**, **Midnight**, and **Ember**. Each row shows the standard layout, the compact layout, and a compact layout with CPU and GPU charts enabled. The preview uses sample readings.
+The rows show **Terminal**, **Midnight**, **Ember**, and **Graphite**. Each row shows the standard layout, the compact layout, and a compact layout with CPU and GPU charts enabled. The preview uses sample readings with the disk row hidden.
 
 ## Get started
 
@@ -26,9 +26,9 @@ The rows show **Terminal**, **Midnight**, and **Ember**. Each row shows the stan
 
 ## What the widget shows
 
-Bytecat samples CPU, physical memory, and network transfer rates once a second. It adds GPU activity and dedicated video memory when Windows provides the readings. Charts cover the last minute. [How the readings work](docs/Guide.md#readings)
+Bytecat samples CPU, physical memory, system disk activity, and network transfer rates once a second. Choose **Metrics** to hide rows, switch memory amounts between **Used** and **Available**, or switch between disk rates and history. **Current Readings** shows a snapshot of internet connectivity, battery status, free space, and disk latency. It adds GPU activity, GPU temperature, and dedicated video memory when available. Charts cover the last minute. [How the readings work](docs/Guide.md#readings)
 
-The cat runs as CPU usage rises, taps its paws while you type, and picks up a microphone when music or video starts. You can switch off each interaction from the tray. [Explore all nine reactions](docs/Guide.md#special-reactions)
+The cat runs as CPU usage rises, taps its paws while you type, and picks up a microphone when music or video starts. You can switch off each interaction from the tray. [Explore all 17 reactions](docs/Guide.md#special-reactions)
 
 ![A spray of droplets for RAM, bouncing pixels for VRAM, and a silent sing-along](docs/Overflow-Sing.gif)
 
@@ -38,6 +38,6 @@ Bytecat runs locally without an account or telemetry. It uses keyboard activity 
 
 ## Development
 
-The desktop app uses C++20, Win32, and Direct2D. The installers package the native executable and pixel art for each architecture.
+The desktop app uses C++20 and Win32 with a native pixel renderer and optional Direct2D support. The installers package the native executable and pixel art for each architecture.
 
 [Build and test](docs/Development.md) · [Acceptance checklist](tests/Acceptance.md) · [Project plan](PLAN.md) · [Release history](https://github.com/vanzue/Bytecat/releases)

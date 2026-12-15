@@ -28,7 +28,12 @@ Native tests send window messages directly. A log entry of `tray added=0` means 
 
 - [ ] Compare idle, short workload, and sustained transfer readings with Windows counters. Check that network changes, disconnection, lock, sleep, and resume do not create false spikes.
 - [ ] Test integrated-only graphics, multiple GPUs, and missing or recovering counters. Confirm that missing samples display gaps and unavailable rows can hide and return.
-- [ ] Preview all icons, eight expressions, and nine special reactions. Readings and charts should continue to use real samples during previews.
+- [ ] Check disk rates and latency against the Windows volume. Test a secondary boot disk, unavailable temperature, a spanned volume, and missing disk counters. Verify row switches survive a restart.
+- [ ] With a virtual adapter still up, simulate loss of internet access and recovery. Check **Current Readings → Internet**, three-sample confirmation, transient unknown readings, and uninterrupted service through a second adapter.
+- [ ] Verify AC changes, transient and sustained link changes, and simulated low battery, space pressure, sustained disk activity, and GPU heat. Check re-arm thresholds and previews.
+- [ ] Check that RAM and VRAM amounts default to used on upgrade. Switch **Metrics → Memory Display** to **Available**, restart, and verify that only the amounts change. Check that the row visibility settings survive the switch.
+- [ ] Check GPU temperature against the driver reading for the VRAM adapter. Toggle **Layout → GPU Temperature**, restart, and verify the preference. Check that missing temperatures leave a centered GPU label and the same row height.
+- [ ] Preview all icons, eight expressions, and 17 special reactions. Readings and charts should continue to use real samples during previews.
 - [ ] Check that RAM and VRAM alerts trigger at 90%, respect their cooldowns, and rearm only below 85%. Test simultaneous alerts and missing readings with simulated samples.
 - [ ] Check mouse, typing, and media toggles independently. Pause all media sessions and verify that singing stops. Hide the widget and check that interaction pauses.
 

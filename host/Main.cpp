@@ -1,4 +1,4 @@
-﻿#define NOMINMAX
+#define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #define UNICODE
 #define _UNICODE
@@ -34,21 +34,22 @@ struct Card {
     unsigned interval=0, frame=0, refresh=0;
     D2D1_RENDER_TARGET_TYPE backend=D2D1_RENDER_TARGET_TYPE_SOFTWARE;
     bool init() {
-        return SUCCEEDED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED,factory.GetAddressOf()));
+        return backend==D2D1_RENDER_TARGET_TYPE_SOFTWARE || SUCCEEDED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED,factory.GetAddressOf()));
     }
     void reset() { ink.Reset(); target.Reset(); layer.reset(); }
 
     bool prepare(HWND window) {
-        if(target) return true;
+        if(layer.bytes) return true;
         RECT rc{};
         GetClientRect(window,&rc);
         zoom=float(rc.right)/tray.designWidth();
-        if(!layer.init(rc)) return false;
+        if(!layer.init(rc)){reset();return false;}
+        if(!factory)return true;
         auto props=RenderTargetProperties(backend,
             PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED),96.f,96.f);
         ComPtr<ID2D1DCRenderTarget> surface;
         if(FAILED(factory->CreateDCRenderTarget(&props,surface.GetAddressOf())) ||
-           FAILED(surface->BindDC(layer.dc,&rc))) return false;
+           FAILED(surface->BindDC(layer.dc,&rc))){reset();return false;}
         target=surface;
         if(FAILED(target->CreateSolidColorBrush(ColorF(pixel::paper),ink.GetAddressOf()))){
             reset(); return false;
@@ -57,13 +58,17 @@ struct Card {
     }
     void print(HWND window,HDC dc){
         render(window);
-        if(target) BitBlt(dc,0,0,layer.size.cx,layer.size.cy,layer.dc,0,0,SRCCOPY);
+        if(layer.bytes) BitBlt(dc,0,0,layer.size.cx,layer.size.cy,layer.dc,0,0,SRCCOPY);
     }
     void box(float x,float y,float width,float height,unsigned rgb){
-        ink->SetColor(ColorF(rgb));
         float left=std::round(x*zoom),top=std::round(y*zoom);
         float right=std::max(left+1,std::round((x+width)*zoom));
         float bottom=std::max(top+1,std::round((y+height)*zoom));
+        if(!target){
+            layer.fill(int(left),int(top),int(right),int(bottom),rgb);
+            return;
+        }
+        ink->SetColor(ColorF(rgb));
         target->FillRectangle(RectF(left,top,right,bottom),ink.Get());
     }
     const pixel::Palette& palette() const {
@@ -111,12 +116,29 @@ struct Card {
             period=ms;
         }
     };
-    Clock clocks[4];
+    Clock clocks[5];
+    HPOWERNOTIFY powerEvents[3]{};
+    void watchPower(HWND w,bool enable){
+        const GUID* ids[]={&GUID_ACDC_POWER_SOURCE,&GUID_BATTERY_PERCENTAGE_REMAINING,&GUID_POWER_SAVING_STATUS};
+        for(int i=0;i<3;i++){
+            if(!enable && powerEvents[i]){
+                UnregisterPowerSettingNotification(powerEvents[i]);powerEvents[i]=nullptr;
+            }else if(enable && !powerEvents[i])
+                powerEvents[i]=RegisterPowerSettingNotification(w,ids[i],DEVICE_NOTIFY_WINDOW_HANDLE);
+        }
+        data.details.power(enable);
+    }
+    int diskLights(unsigned phase)const{
+        auto lit=[&](float rate){return rate>0 && (rate<1000000 || phase%4!=3);};
+        return int(lit(data.disk.read))+2*int(lit(data.disk.write));
+    }
     unsigned iconPeriod(int j,bool demo) const {
+        if(j==4 && !demo && tray.sprites.styleFor(j)==Sprites::Drive &&
+           std::max(data.disk.read,data.disk.write)>=1000000)return 250;
         return Sprites::cadence(tray.sprites.styleFor(j),data.count?data.history[j].back():-1,demo);
     }
     void advance(ULONGLONG now){
-        for(int j=0;j<tray.rows;j++)clocks[j].advance(now,iconPeriod(j,now<tray.demoEnd));
+        for(int j=0;j<=Placement::Disk;j++)if(tray.visibleRow(j))clocks[j].advance(now,iconPeriod(j,now<tray.demoEnd));
     }
     static const char* formatRate(float rate,bool connected,char (&buf)[32]){
         constexpr const char* units[]={"KB/S","MB/S","GB/S","TB/S"};
@@ -163,12 +185,77 @@ struct Card {
             pixels(units,groupX+groupWidth-23*size,y,size,colors.secondary);
         }
     }
+    static void capacity(char (&buf)[16],uint64_t bytes){
+        double amount=bytes/1073741824.;
+        char unit='G';
+        if(amount>=1023.5){amount/=1024;unit='T';}
+        if(amount>=99.95)sprintf_s(buf,"%.0f%c",amount,unit);
+        else sprintf_s(buf,"%.1f%c",amount,unit);
+    }
+    void label(int j,float center,unsigned accent){
+        const char* name=j==0?"CPU":j==1?"RAM":j==2?"GPU":j==3?"VRAM":data.disk.solid?"SSD":"DSK";
+        char text[16]{};
+        if(j==0 && tray.enabled(Placement::PeakCore) && data.details.peak>=0)sprintf_s(text,"%d%%",data.details.peak);
+        if(j==1 && tray.enabled(Placement::RamAmount) && data.totalRam)capacity(text,data.ramBytes(tray.showAvailable));
+        if(j==2 && tray.gpuTemperature && data.gpuCelsius>=0)sprintf_s(text,"%d*C",data.gpuCelsius);
+        if(j==3 && tray.enabled(Placement::VramAmount) && data.vramValue>=0)
+            capacity(text,data.vramBytes(tray.showAvailable));
+        if(j==4 && tray.enabled(Placement::DiskTemp) && data.disk.celsius>=0)sprintf_s(text,"%d*C",data.disk.celsius);
+        const int length=int(strlen(text));
+        if(!length || zoom<.625f){pixels(name,57,center-7,2,accent);return;}
+        float cx=j==3?80.f:74.f;
+        auto color=palette().secondary;
+        if(zoom<1){
+            float top=center-(17+7/zoom)*.5f;
+            pixels(name,57,top,2,accent);
+            pixels(text,cx-(6*length-1)*.5f/zoom,top+17,1/zoom,color);
+            return;
+        }
+        float step=std::max(1.f,std::round(1.8f*zoom))/zoom;
+        float top=center-(17+5*step)*.5f;
+        pixels(name,57,top,2,accent);
+        float left=cx-(4*length-1)*.5f*step;
+        for(int i=0;i<length;i++){
+            static constexpr char keys[]="0123456789*C.GT%";
+            auto index=strchr(keys,text[i]);
+            if(!index)continue;
+            auto glyph=pixel::detailFont[index-keys];
+            for(int y=0;y<5;y++)for(int x=0;x<3;x++)
+                if(glyph[y] & (4>>x))box(left+(4*i+x)*step,top+17+y*step,step,step,color);
+        }
+    }
+    void diskRates(float center,unsigned accent){
+        const float lane=tray.compact?59.f:118.f;
+        const float step=std::max(1.f,std::min(std::round(zoom*1.6f),
+            std::floor(lane*zoom/(tray.compact?29.f:53.f))))/zoom;
+        for(int i=0;i<2;i++){
+            float v=i?data.disk.write:data.disk.read;
+            char buf[32];
+            auto units=formatRate(v,v>=0,buf);
+            float x=tray.compact?111.f:108.f;
+            float y=center+(i?2.f:-2.f-7*step);
+            pixels(i?"W":"R",x,y,step,accent);
+            char rate[48];
+            if(tray.compact){
+                if(strlen(buf)>3){
+                    // Fit three digits plus the unit at 75% and 150% DPI.
+                    int value=int(atof(buf)+.5);
+                    sprintf_s(buf,"%d",value);
+                }
+                sprintf_s(rate,"%s%c",buf,*units);
+            }
+            else sprintf_s(rate,"%s%s",buf,units);
+            pixels(rate,x+lane-(6*float(strlen(rate))-1)*step,y,step,palette().secondary);
+        }
+    }
     void render(HWND window, ULONGLONG now=GetTickCount64()){
         if(!prepare(window)) return;
-        target->BeginDraw();
-        target->SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
         const auto& colors=palette();
-        target->Clear(ColorF(colors.background,tray.opacity/100.f));
+        if(target){
+            target->BeginDraw();
+            target->SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
+            target->Clear(ColorF(colors.background,tray.opacity/100.f));
+        }else layer.clear(colors.background,tray.opacity);
         // Corner marks and a command prompt replace the solid title strip.
         const float width=float(tray.designWidth()),bottom=float(tray.designHeight());
         for(float x:{0.f,width-12}) for(float y:{0.f,bottom-1}){
@@ -179,7 +266,7 @@ struct Card {
         for(int i=0;i<5;i++)box(20.f+2*i,titleY-9+2*i,2,2,colors.accent[0]);
         for(int i=0;i<4;i++)box(20.f+2*i,titleY+7-2*i,2,2,colors.accent[0]);
         pixels("BYTECAT",40,titleY-7,2,colors.secondary);
-        box(127,titleY+5,10,2,colors.accent[0]);
+        box(127,titleY+5,10,2,colors.highlight(colors.accent[0]));
         const float step=faceStep(zoom);
         bool interactPreview=cat.activity.preview!=0;
         auto face=cat.pose(now);
@@ -190,16 +277,17 @@ struct Card {
             box(width-18+(x-46)*step,titleY+(y-8.5f)*step,step,step,c);
         },cat.demo?Interaction::Gesture{}:cat.activity.pose(now),colors,cat.reaction(now));
         box(18,Placement::header,width-36,1,colors.divider);
-        box(18,bottom-Placement::footer,width-36,1,colors.divider);
+        if(tray.enabled(Placement::Network))box(18,bottom-Placement::footer,width-36,1,colors.divider);
         advance(now);
         float rowTop=Placement::header;
-        for(int j=0;j<tray.rows;j++){
+        for(int j=0;j<=Placement::Disk;j++){
+            if(!tray.visibleRow(j))continue;
             const float center=rowTop+.5f*tray.rowHeight(j);
             rowTop+=tray.rowHeight(j);
-            unsigned accent=colors.accent[j];
+            unsigned accent=colors.accent[j==4?0:j];
             const auto& h=data.history[j];
             float value=data.count?h.back():-1;
-            pixels(j==0?"CPU":j==1?"RAM":j==2?"GPU":"VRAM",57,center-7,2,accent);
+            label(j,center,accent);
             bool demo=now<tray.demoEnd;
             unsigned phase=clocks[j].phase;
             float iconValue=value;
@@ -216,7 +304,7 @@ struct Card {
                 unit=std::clamp(std::round(zoom*2.f)/zoom,1.85f,2.15f);
             tray.sprites.paint(j,iconValue,phase,accent,[&](int xx,int yy,int w,int hh,unsigned c){
                 box(32+(xx-8)*unit,center+(yy-8)*unit,w*unit,hh*unit,c);
-            },colors);
+            },colors,demo?int(1+phase%3):diskLights(phase));
             char buf[32]="--";
             if(j==3 && value>0 && value<1)strcpy_s(buf,"<1");
             else if(value>=0)sprintf_s(buf,"%.0f",value);
@@ -227,6 +315,7 @@ struct Card {
             const float end=std::round((percentX-5)*zoom)/zoom;
             pixels(buf,end-(6*float(strlen(buf))-1)*digit,baseline-7*digit,digit,colors.text);
             if(value>=0)pixels("%",percentX,baseline-7*suffix,suffix,accent);
+            if(j==4 && tray.rates()){diskRates(center,accent);continue;}
             if(!tray.chart(j)){
                 if(j==1){
                     // Continuous tank with quarter marks.
@@ -287,13 +376,13 @@ struct Card {
                 // Snap only at the final device resolution, even at low loads.
                 const float top=base-sample*.34f,left=chartX+a*pitch;
                 if(prev<0)prev=top;
-                box(left,top,stride*pitch,base+3-top,colors.fill[j]);
+                box(left,top,stride*pitch,base+3-top,colors.fill[j==4?0:j]);
                 box(left,std::min(top,prev),stride*pitch,2.4f+std::abs(top-prev),accent);
                 prev=top;
             }
         }
-        network(width,bottom);
-        if(FAILED(target->EndDraw())) {reset();return;}
+        if(tray.enabled(Placement::Network))network(width,bottom);
+        if(target && FAILED(target->EndDraw())) {reset();return;}
         GdiFlush();
         if(!layer.present(window)) reset();
     }
@@ -307,6 +396,7 @@ static void syncInteraction(HWND w,bool visible){
     bool demo=card.cat.demo || a.preview;
     bool live=visible && tray.companion<2 && !demo;
     a.enable(w,live && tray.follow,live && tray.typing,live && tray.reactions,visible && demo);
+    if(!tray.enabled(Placement::Network))a.reactions.resetInternet();
     if(!live || !tray.reactions || !tray.sing){
         a.reactions.media(GetTickCount64(),false);
         media.stop();
@@ -323,7 +413,8 @@ static void positionCard(HWND w){
 static void pace(HWND w){
     unsigned ms=GetTickCount64()<tray.demoEnd?75:pixel::period(card.data.history[0].back());
     unsigned fast=0;
-    if(IsWindowVisible(w))for(int j=0;j<tray.rows;j++){
+    if(IsWindowVisible(w))for(int j=0;j<=Placement::Disk;j++){
+            if(!tray.visibleRow(j))continue;
         auto p=card.iconPeriod(j,GetTickCount64()<tray.demoEnd);
         if(ms && p>=ms)continue;
         if(p && (!fast || p<fast))fast=p;
@@ -359,7 +450,14 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM a,LPARAM b){
     case WM_SETTINGCHANGE:
         if(msg==WM_DISPLAYCHANGE || a==SPI_SETWORKAREA) PostMessageW(w,Placement::recheck,0,0);
         break;
+    case WM_POWERBROADCAST:
+        if(a==PBT_APMPOWERSTATUSCHANGE || a==PBT_POWERSETTINGCHANGE || a==PBT_APMRESUMEAUTOMATIC){
+            card.data.details.power(tray.enabled(Placement::Battery));
+            if(a==PBT_APMRESUMEAUTOMATIC)card.cat.activity.reactions.resetSignals();
+        }
+        return TRUE;
     case Placement::recheck:
+        card.watchPower(w,tray.enabled(Placement::Battery));
         positionCard(w);
         return 0;
     case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
@@ -371,8 +469,8 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM a,LPARAM b){
         switch(LOWORD(b)){
         case NIN_SELECT: case NIN_KEYSELECT: tray.toggle(w); break;
         case WM_LBUTTONUP: if(!tray.modern) tray.toggle(w); break;
-        case WM_CONTEXTMENU: tray.menu(w); break;
-        case WM_RBUTTONUP: if(!tray.modern) tray.menu(w); break;
+        case WM_CONTEXTMENU: tray.menu(w,card.data); break;
+        case WM_RBUTTONUP: if(!tray.modern) tray.menu(w,card.data); break;
         }
         return 0;
     case WM_HOTKEY:
@@ -382,9 +480,10 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM a,LPARAM b){
     case WM_CREATE:{
         DWORD corner=1;
         DwmSetWindowAttribute(w,33,&corner,sizeof(corner));
-        if(!card.data.stamp)card.data.sample();
+        if(!card.data.stamp)card.data.sample(tray.gpuTemperature,&tray);
         card.cat.sample(w,card.data,tray.companion);
         if(!SetTimer(w,1,1000,nullptr)) return -1;
+        card.watchPower(w,tray.enabled(Placement::Battery));
         tray.start(w);
         return 0;
     }
@@ -443,8 +542,11 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM a,LPARAM b){
             return 0;
         }
         if(a==2){if(!tray.added) tray.attach(w);return 0;}
-        card.data.sample();
-        if(tray.updateRows(card.data.gpuValue>=0,card.data.vramValue>=0))positionCard(w);
+        card.data.sample(tray.gpuTemperature && IsWindowVisible(w),&tray,IsWindowVisible(w)!=FALSE);
+        {
+            bool changed=tray.updateRows(card.data.gpuValue>=0,card.data.vramValue>=0);
+            if(tray.updateDisk(card.data.disk.busy>=0) || changed)positionCard(w);
+        }
         card.cat.sample(w,card.data,tray.companion,
             tray.sing && card.cat.activity.reactions.enabled && media.poll(GetTickCount64()));
         pace(w);
@@ -462,11 +564,12 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM a,LPARAM b){
         EndPaint(w,&ps);
         return 0;
     }
-    case WM_CONTEXTMENU: tray.menu(w); return 0;
+    case WM_CONTEXTMENU: tray.menu(w,card.data); return 0;
     case WM_KEYDOWN:
         if(a==VK_ESCAPE) tray.hide(w);
         return 0;
     case WM_DESTROY:
+        card.watchPower(w,false);
         card.cat.activity.preview=0;
         syncInteraction(w,false);
 
@@ -493,8 +596,9 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int){
     wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
     wc.lpszClassName=L"DesktopWidgets.Performance";
     if(!RegisterClassW(&wc)) return 2;
-    card.data.sample();
+    card.data.sample(tray.gpuTemperature,&tray);
     tray.updateRows(card.data.gpu.primed(),card.data.vramValue>=0,true);
+    tray.updateDisk(card.data.disk.query!=nullptr,true);
     RECT r=tray.current();
     DWORD style=WS_EX_LAYERED|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE;
     if(tray.pinned)style|=WS_EX_TOPMOST;
@@ -503,7 +607,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int){
         nullptr,nullptr,instance,nullptr);
     if(!window) return 3;
     card.render(window);
-    if(!card.target){DestroyWindow(window);return 4;}
+    if(!card.layer.bytes){DestroyWindow(window);return 4;}
     ShowWindow(window,SW_SHOWNOACTIVATE);
     MSG msg{};
     while(GetMessageW(&msg,nullptr,0,0)>0){

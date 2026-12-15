@@ -1,14 +1,14 @@
-﻿#pragma once
+#pragma once
 #include <array>
 #include <string>
 #include <cmath>
 
 struct Sprites {
-    enum Kind { Cat, Tank, Fan, Bars, Custom, Off, Matrix, Stack };
-    static constexpr int defaults[]={Cat,Tank,Fan,Stack};
-    static constexpr const wchar_t* keys[]={L"CPU",L"RAM",L"GPU",L"VRAM"};
-    int kind[4]={Cat,Tank,Fan,Stack};
-    std::string image[4];
+    enum Kind { Cat, Tank, Fan, Bars, Custom, Off, Matrix, Stack, Drive };
+    static constexpr int defaults[]={Cat,Tank,Fan,Stack,Drive};
+    static constexpr const wchar_t* keys[]={L"CPU",L"RAM",L"GPU",L"VRAM",L"Disk"};
+    int kind[5]={Cat,Tank,Fan,Stack,Drive};
+    std::string image[5];
     std::wstring config;
 
     void load(){
@@ -18,9 +18,9 @@ struct Sprites {
         config=std::wstring(base)+L"\\Bytecat";
         CreateDirectoryW(config.c_str(),nullptr);
         config+=L"\\sprites.ini";
-        for(int i=0;i<4;i++){
+        for(int i=0;i<5;i++){
             int value=GetPrivateProfileIntW(L"Icons",keys[i],defaults[i],config.c_str());
-            if(value>=Cat && value<=Stack)kind[i]=value;
+            if(value>=Cat && value<=(i==4?Drive:Stack))kind[i]=value;
         }
     }
     void select(int i,int v){
@@ -33,7 +33,7 @@ struct Sprites {
         if(!n || n>=MAX_PATH)return;
         std::wstring folder(file);
         folder.resize(folder.find_last_of(L'\\')+1);
-        for(int i=0;i<4;i++){
+        for(int i=0;i<5;i++){
             image[i].clear();
             FILE* f=nullptr;
             auto path=folder+keys[i]+L".pixel";
@@ -47,15 +47,16 @@ struct Sprites {
             if(image[i].size()!=256)image[i].clear();
         }
     }
-    void menu(HMENU parent,int rows){
+    void menu(HMENU parent,const Placement& layout){
         HMENU all=CreatePopupMenu();
         if(!all)return;
-        const wchar_t* labels[]={L"Running Cat",L"Liquid Gauge",L"Fan",L"Signal Bars",L"Custom (.pixel)",L"None",L"Pixel Matrix",L"Memory Stack"};
+        const wchar_t* labels[]={L"Running Cat",L"Liquid Gauge",L"Fan",L"Signal Bars",L"Custom (.pixel)",L"None",L"Pixel Matrix",L"Memory Stack",L"Drive Lights"};
         refresh();
-        for(int i=0;i<rows;i++){
+        for(int i=0;i<5;i++){
+            if(!layout.visibleRow(i))continue;
             HMENU choices=CreatePopupMenu();
             if(!choices)continue;
-            for(int v=0;v<=Stack;v++){
+            for(int v=0;v<=(i==4?Drive:Stack);v++){
                 UINT flags=v==kind[i]?MF_CHECKED:MF_STRING;
                 if(v==Custom && image[i].empty())flags|=MF_GRAYED;
                 AppendMenuW(choices,flags,300+10*i+v,labels[v]);
@@ -70,6 +71,7 @@ struct Sprites {
     static unsigned cadence(int style,float value,bool demo){
         if(value<0 && !demo)return 0;
         if((style==Matrix || style==Stack) && demo)return 100;
+        if(style==Drive && demo)return 240;
         if(style==Cat)return demo?75:pixel::period(value);
         if(style==Tank)return demo?150:value<5?0:value>=80?150:225;
         if(style==Fan){
@@ -90,7 +92,7 @@ struct Sprites {
     }
     template<typename Draw>
     void paint(int i,float value,unsigned phase,unsigned accent,Draw draw,
-               const pixel::Palette& colors=pixel::terminal) const {
+               const pixel::Palette& colors=pixel::terminal,int lights=0) const {
         if(value<0 || kind[i]==Off)return;
         int style=styleFor(i);
         auto dot=[&](int x,int y,unsigned color){draw(x,y,1,1,color);};
@@ -124,6 +126,14 @@ struct Sprites {
             }
             break;
         }
+        case Drive:
+            draw(2,2,12,1,accent);draw(2,13,12,1,accent);
+            draw(1,3,1,10,accent);draw(14,3,1,10,accent);
+            draw(2,8,12,1,colors.border);
+            draw(4,5,8,1,colors.secondary);
+            draw(4,10,3,2,lights&1?colors.highlight(accent):colors.divider);
+            draw(9,10,3,2,lights&2?colors.text:colors.divider);
+            break;
         case Fan:{
             // Precompute four orientations of a four-blade rotor once.
             static const auto blades=[]{

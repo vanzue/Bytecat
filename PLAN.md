@@ -8,14 +8,14 @@ Keep CPU, memory, graphics, and network activity readable at a glance while the 
 
 ## Current release
 
-Bytecat 0.18.0 ships as a native Windows 11 desktop widget with x64 and ARM64 installers. It supports one minute of history, three themes, compact and standard layouts, display and corner selection, click-through, and sign-in startup. The pixel companion reacts to system load, local time, input activity, and media playback.
+Bytecat ships as a native Windows 11 desktop widget with x64 and ARM64 installers. It supports one minute of history, four themes, compact and standard layouts, display and corner selection, click-through, and sign-in startup. The pixel companion reacts to system load, local time, input activity, and media playback.
 
 The original 320 × 204 DIP prototype explored a draggable two-column layout. The current app stacks the metrics vertically and uses tray controls for placement. The [user guide](docs/Guide.md) describes the current dimensions and controls.
 
 ### Architecture
 
-- A single C++20 process owns the Win32 window, tray icon, timers, and Direct2D resources. System sampling runs once per second. Animation timing follows the active icons and companion state.
-- The widget reads CPU time, physical memory, and network interface counters through Windows APIs. GPU and VRAM readings depend on available counters. Missing data leaves gaps in history.
+- A single C++20 process owns the Win32 window, tray icon, timers, and reusable pixel surface. Direct2D remains available through `--auto`. System sampling runs once per second. Animation timing follows the active icons and companion state.
+- The widget reads CPU time, physical memory, system disk activity, and network interface counters through Windows APIs. GPU and VRAM readings depend on available counters. Missing data leaves gaps in history.
 - The tray menu writes local preferences to `sprites.ini`. The installer manages the current user's sign-in entry. Bytecat runs without a user account service or telemetry.
 
 ## Validation priorities

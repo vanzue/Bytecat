@@ -11,9 +11,15 @@ class VramMeter {
     PDH_HCOUNTER counter{};
     LUID id{};
     ULONGLONG retry{};
+    Microsoft::WRL::ComPtr<IDXCoreAdapter> sensor;
+    ULONGLONG nextTemperature{};
+    int celsius=-1;
     using Item=PDH_FMT_COUNTERVALUE_ITEM_W;
     std::vector<Item> buffer;
     bool open(){
+        sensor.Reset();
+        celsius=-1;
+        nextTemperature=0;
         using Microsoft::WRL::ComPtr;
         using Property=DXCoreAdapterProperty;
         ComPtr<IDXCoreAdapterFactory> factory;
@@ -28,11 +34,18 @@ class VramMeter {
             uint64_t bytes=0;
             if(FAILED(list->GetAdapter(i,adapter.GetAddressOf())) ||
                FAILED(adapter->GetProperty(Property::IsHardware,&hardware)) || !hardware ||
-               FAILED(adapter->GetProperty(Property::IsIntegrated,&integrated)) || integrated ||
-               FAILED(adapter->GetProperty(Property::InstanceLuid,&luid)) ||
+               FAILED(adapter->GetProperty(Property::IsIntegrated,&integrated)))continue;
+            // Prefer the VRAM adapter. Integrated-only PCs may still expose a sensor.
+            if(integrated){
+                if(!sensor && adapter->IsQueryStateSupported(DXCoreAdapterState::AdapterTemperatureCelsius))
+                    sensor=adapter;
+                continue;
+            }
+            if(FAILED(adapter->GetProperty(Property::InstanceLuid,&luid)) ||
                FAILED(adapter->GetProperty(Property::DedicatedAdapterMemory,&bytes)))continue;
-            if(bytes>capacity){capacity=bytes;id=luid;}
+            if(bytes>capacity){capacity=bytes;id=luid;sensor=adapter;}
         }
+        if(sensor && !sensor->IsQueryStateSupported(DXCoreAdapterState::AdapterTemperatureCelsius))sensor.Reset();
         return capacity && !PdhOpenQueryW(nullptr,0,&query) &&
             !PdhAddEnglishCounterW(query,L"\\GPU Adapter Memory(*)\\Dedicated Usage",0,&counter);
     }
@@ -47,6 +60,25 @@ public:
     VramMeter()=default;
     ~VramMeter(){if(query)PdhCloseQuery(query);}
     VramMeter(const VramMeter&)=delete;
+    static int degrees(float value){
+        // Some drivers report zero when the device is asleep or has no sensor.
+        return value>=1.f && value<=150.f ? int(value+.5f) : -1;
+    }
+    int temperature(ULONGLONG now){
+        if(!sensor)return -1;
+        if(now<nextTemperature)return celsius;
+        if(!sensor->IsValid()){
+            sensor.Reset();
+            unavailable();
+            return -1;
+        }
+        UINT physicalIndex=0;
+        float value=0;
+        auto hr=sensor->QueryState(DXCoreAdapterState::AdapterTemperatureCelsius,&physicalIndex,&value);
+        celsius=SUCCEEDED(hr)?degrees(value):-1;
+        nextTemperature=now+(celsius<0?10000:3000);
+        return celsius;
+    }
     float read(){
         if(GetTickCount64()<retry)return -1;
         if(!query && !open())return unavailable();

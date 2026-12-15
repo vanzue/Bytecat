@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 // One reusable top-down BGRA surface per widget, shared by Direct2D and USER32.
 struct Layer {
     HDC dc{};
@@ -30,6 +30,21 @@ struct Layer {
         bytes=static_cast<unsigned*>(data);
         original=SelectObject(dc,bitmap);
         return original!=nullptr;
+    }
+    // The DIB already has the format UpdateLayeredWindow expects. Clear it
+    // with premultiplied alpha and draw opaque, pixel-aligned spans in place.
+    void clear(unsigned rgb,int opacity){
+        GdiFlush();
+        auto channel=[&](unsigned v){return ((v&255)*opacity+50)/100;};
+        unsigned color=(channel(255)<<24)|(channel(rgb>>16)<<16)|(channel(rgb>>8)<<8)|channel(rgb);
+        std::fill_n(bytes,size_t(size.cx)*size.cy,color);
+    }
+    void fill(int left,int top,int right,int bottom,unsigned rgb){
+        left=std::max(0,left);right=std::min(int(size.cx),right);
+        top=std::max(0,top);bottom=std::min(int(size.cy),bottom);
+        if(left>=right || top>=bottom)return;
+        for(int y=top;y<bottom;y++)
+            std::fill_n(bytes+size_t(y)*size.cx+left,right-left,0xff000000u|rgb);
     }
     bool present(HWND w){
         POINT origin{};
