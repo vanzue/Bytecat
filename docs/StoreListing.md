@@ -8,13 +8,15 @@ Bytecat
 
 **Short description**
 
-A Windows 11 performance widget with live system charts and a pixel cat that reacts to your day.
+A desktop cat that knows how your PC feels. Watch live system stats on Windows 11 while your pixel cat reacts to your day.
 
 **Description**
 
+The little runner speeds up when your CPU gets busy. The cat above the charts follows your pointer, taps its paws as you type, and sings silently when music plays. After a long stretch of work, it might even bring you coffee.
+
 Watch CPU, memory, graphics, disk activity, and network speeds from a corner of your desktop. A minute of history helps you spot a sudden spike. Keep just the rows you need or switch to Compact for a smaller view.
 
-The pixel cat gets busy when your CPU does. It can follow your pointer, tap its paws while you type, or sing silently when music starts. Try any of its 17 reactions from the tray menu. Turn off individual interactions or use the sky on its own.
+Try any of the 17 special reactions from the tray menu. Turn off individual interactions or use the sky on its own.
 
 Choose Terminal, Midnight, Ember, or Graphite. Adjust the size, opacity, display, and corner. Click-through lets you keep working in the window underneath.
 

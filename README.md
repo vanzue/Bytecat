@@ -1,12 +1,42 @@
-# Bytecat
+<h1 align="center">Bytecat</h1>
 
-Bytecat is a Windows 11 desktop widget that shows CPU, memory, graphics, disk, and network activity beside a pixel cat. It stays in a corner, lets clicks pass through, and can be hidden with **Ctrl+Alt+W**.
+<p align="center">
+  <strong>A desktop cat that knows how your PC feels.</strong><br>
+  A live system monitor for Windows 11, with a pixel cat that taps along as you type.
+</p>
 
-[GitHub releases](https://github.com/vanzue/Bytecat/releases/latest) · [User guide](docs/Guide.md) · [Privacy](docs/Privacy.md) · [Support](https://github.com/vanzue/Bytecat/issues) · [Build instructions](docs/Development.md)
+<p align="center">
+  <a href="https://apps.microsoft.com/detail/9NVHF6MXDTFL"><strong>Get Bytecat free on Microsoft Store</strong></a> ·
+  <a href="#install-from-github">GitHub installers</a> ·
+  <a href="docs/Guide.md">User guide</a>
+</p>
 
-![Graphite with RAM and VRAM usage, GPU and SSD temperatures, disk transfer rates, and network traffic](docs/system-disk.png)
+<p align="center">
+  <img src="docs/bytecat-live.gif" width="298" alt="Bytecat in Graphite Compact mode with live CPU, RAM, GPU, disk and network readings and a pixel cat previewing special reactions">
+  <br><sub>Recorded on Windows 11 · Live readings with reaction previews</sub>
+</p>
 
-*Graphite with sample data. The available sensors depend on your hardware and drivers.*
+## Meet your desktop cat
+
+The little runner speeds up as your CPU gets busy. The cat above the charts follows your pointer, sings silently when music plays, and might even bring you coffee after a long stretch of work.
+
+Right-click the tray cat and choose **Companion → Preview Special Reaction** to try [all 17 reactions](docs/Guide.md#special-reactions) without filling up your RAM.
+
+## Keep an eye on your PC
+
+Watch CPU, RAM, GPU, VRAM, disk activity, and network speeds in a corner of your desktop. **Standard** shows a minute of history. **Compact** lets you keep just the charts you want. [Available readings](docs/Guide.md#readings) depend on your hardware and drivers.
+
+<p align="center">
+  <a href="docs/themes.png"><img src="docs/bytecat-themes.png" width="680" alt="Compact widgets in Terminal, Midnight, Ember and Graphite, from left to right"></a>
+  <br><sub>Terminal · Midnight · Ember · Graphite — <a href="docs/themes.png">See all layouts with sample data</a></sub>
+</p>
+
+The widget lets clicks pass through by default. Right-click the cat in the system tray to change the theme, monitor, corner, or visible metrics.
+
+| Shortcut | Action |
+| --- | --- |
+| **Ctrl+Alt+W** | Show or hide Bytecat |
+| **Ctrl+Alt+P** | Toggle click-through |
 
 ## Install from GitHub
 
@@ -25,37 +55,6 @@ The GitHub installers are unsigned. The ARM64 package was cross-compiled and che
 
 The GitHub installer enables **Start with Windows** for the current user on a new installation. You can turn it off in the tray menu. Upgrades preserve your choice.
 
-## Make it yours
-
-| Action | Control |
-| --- | --- |
-| Show or hide the widget | Click the tray cat or press **Ctrl+Alt+W** |
-| Toggle click-through | **Ctrl+Alt+P** |
-| Move the widget | **Display**, **Position**, and **Screen Margin** |
-| Hide individual rows | **Metrics** |
-| Switch RAM and VRAM amounts | **Metrics → Memory Display → Used** or **Available** |
-| Pick charts for a smaller widget | **Layout → Compact**, then choose individual charts |
-| Check internet, power, disk space, and latency | **Current Readings** |
-| Preview any of the 17 special reactions | **Companion → Preview Special Reaction** |
-
-![Terminal, Midnight, Ember, and Graphite in three layouts](docs/themes.png)
-
-*From top to bottom, Terminal, Midnight, Ember, and Graphite. Each theme appears in Standard, Compact, and Compact with selected charts. These examples hide the disk row.*
-
-## Read the numbers
-
-**RAM** and **VRAM** show used capacity and utilization by default. Choosing **Available** changes the capacity label only. The charts and percentages always show usage.
-
-**GPU** shows the busiest graphics engine across adapters. **VRAM** tracks dedicated memory on the discrete adapter with the most memory. GPU and disk temperatures appear when Windows provides valid readings. [Hardware and sensor details](docs/Guide.md#readings)
-
-**SSD** or **DSK** shows the activity of the Windows volume. **R** and **W** show read and write speeds. The footer shows network transfers. Local transfers can continue when Windows reports no internet access.
-
-## The companion
-
-The cat runs as CPU usage rises, follows pointer movement, taps its paws while you type, and sings silently during media playback. It also reacts to changes in power and connectivity. [All reactions and triggers](docs/Guide.md#special-reactions)
-
-![RAM overflow, VRAM overflow, and the silent sing-along](docs/Overflow-Sing.gif)
-
 ## Privacy
 
 Bytecat runs locally without an account, ads, or telemetry. It responds to keyboard activity without reading what you type. It checks media playback state without recording sound or requesting track titles. You can turn off these interactions under **Companion**. [Read the privacy policy](docs/Privacy.md)
@@ -64,4 +63,4 @@ Bytecat runs locally without an account, ads, or telemetry. It responds to keybo
 
 Bytecat uses C++20 and Win32. It draws directly into the layered window's pixel buffer by default, with an optional Direct2D backend.
 
-[Build and test](docs/Development.md) · [Acceptance checklist](tests/Acceptance.md) · [Project plan](PLAN.md) · [Release history](https://github.com/vanzue/Bytecat/releases)
+[Build and test](docs/Development.md) · [Acceptance checklist](tests/Acceptance.md) · [Project plan](PLAN.md) · [Release history](https://github.com/vanzue/Bytecat/releases) · [Support](https://github.com/vanzue/Bytecat/issues)
