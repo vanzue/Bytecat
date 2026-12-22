@@ -70,7 +70,7 @@ int wmain(){
     sql(L"CREATE TABLE `Property` (`Property` CHAR(72) NOT NULL, `Value` CHAR(0) NOT NULL LOCALIZABLE PRIMARY KEY `Property`)");
     auto prop=[](wstring key,wstring value){sql(L"INSERT INTO `Property` (`Property`,`Value`) VALUES ('"+key+L"','"+value+L"')");};
     prop(L"ProductName",MSI_NAME);prop(L"ProductLanguage",L"1033");prop(L"Manufacturer",L"Bytecat");
-    prop(L"ProductVersion",L"0.21.3");prop(L"ProductCode",MSI_PRODUCT);
+    prop(L"ProductVersion",L"0.23.0");prop(L"ProductCode",MSI_PRODUCT);
     prop(L"UpgradeCode",L"{0C6D6DB1-4546-4342-A203-3AC4E0675D4C}");
     prop(L"INSTALLLEVEL",L"1");prop(L"ARPPRODUCTICON",L"Bytecat.ico");prop(L"ARPNOMODIFY",L"1");
     prop(L"ARPNOREPAIR",L"1");prop(L"MSIFASTINSTALL",L"1");
@@ -101,7 +101,7 @@ int wmain(){
         sql(L"INSERT INTO `File` (`File`,`Component_`,`FileName`,`FileSize`,`Attributes`,`Sequence`) VALUES ('"+id+L"','App','"+name+L"',"+size+L",512,"+to_wstring(seq)+L")");
     };
     file(L"BytecatExe",L"Bytecat.exe",L"obj\\package\\Bytecat.exe",1);
-    sql(L"UPDATE `File` SET `Version`='0.21.3.0',`Language`='1033' WHERE `File`='BytecatExe'");
+    sql(L"UPDATE `File` SET `Version`='0.23.0.0',`Language`='1033' WHERE `File`='BytecatExe'");
     file(L"CpuArt",L"CPU.PIX|CPU.pixel",L"build\\CPU.pixel",2);
     file(L"RamArt",L"RAM.PIX|RAM.pixel",L"build\\RAM.pixel",3);
     file(L"GpuArt",L"GPU.PIX|GPU.pixel",L"build\\GPU.pixel",4);
@@ -111,7 +111,7 @@ int wmain(){
     sql(L"CREATE TABLE `Icon` (`Name` CHAR(72) NOT NULL, `Data` OBJECT NOT NULL PRIMARY KEY `Name`)");
     binary(L"Icon",L"Bytecat.ico",L"packaging\\Bytecat.ico");
     sql(L"CREATE TABLE `Shortcut` (`Shortcut` CHAR(72) NOT NULL, `Directory_` CHAR(72) NOT NULL, `Name` CHAR(128) NOT NULL LOCALIZABLE, `Component_` CHAR(72) NOT NULL, `Target` CHAR(72) NOT NULL, `Arguments` CHAR(255), `Description` CHAR(255) LOCALIZABLE, `Hotkey` SHORT, `Icon_` CHAR(72), `IconIndex` SHORT, `ShowCmd` SHORT, `WkDir` CHAR(72) PRIMARY KEY `Shortcut`)");
-    sql(L"INSERT INTO `Shortcut` (`Shortcut`,`Directory_`,`Name`,`Component_`,`Target`,`Description`,`WkDir`) VALUES ('BytecatLink','ProgramMenuFolder','" MSI_FOLDER L"','App','[#BytecatExe]','Bytecat Desktop Monitor','AppFolder')");
+    sql(L"INSERT INTO `Shortcut` (`Shortcut`,`Directory_`,`Name`,`Component_`,`Target`,`Description`,`WkDir`) VALUES ('BytecatLink','ProgramMenuFolder','" MSI_FOLDER L"','App','[#BytecatExe]','Bytecat Companion','AppFolder')");
     sql(L"CREATE TABLE `InstallExecuteSequence` (`Action` CHAR(72) NOT NULL, `Condition` CHAR(255), `Sequence` SHORT PRIMARY KEY `Action`)");
     int index=0;
     for(auto action:{L"CostInitialize",L"FileCost",L"CostFinalize",L"InstallValidate",L"InstallInitialize",L"ProcessComponents",L"UnpublishFeatures",L"RemoveRegistryValues",L"RemoveShortcuts",L"RemoveFiles",L"InstallFiles",L"CreateShortcuts",L"WriteRegistryValues",L"RegisterUser",L"RegisterProduct",L"PublishFeatures",L"PublishProduct",L"InstallFinalize"}){

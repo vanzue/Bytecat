@@ -1,12 +1,13 @@
 #pragma once
 #include "Reactions.h"
+#include "CatCoat.h"
 #include <cmath>
 
 // Pixel choreography shared by live reactions and tray previews.
 // The title bar always reserves exactly 46 x 17 cells, even during entrances.
 struct ReactionArt {
     Reactions::Kind kind;
-    unsigned ms;
+    unsigned ms,block=0;
     bool span(unsigned a,unsigned b)const{return ms>=a && ms<b;}
     double ramp(int a,int b)const{return std::clamp((double(ms)-a)/(b-a),0.,1.);}
     static int round(double n){return int(std::floor(n+.5));}
@@ -15,17 +16,17 @@ struct ReactionArt {
     bool wave()const{return kind==Reactions::Wave && ms<3270;}
     bool spill()const{return Reactions::overflow(kind);}
     bool song()const{return kind==Reactions::Sing && ms<4800;}
-    bool hardware()const{return kind>=Reactions::Plug && kind<Reactions::Count;}
-    bool coversSky()const{return hardware() || spin() || coffee() || wave() ||
+    bool hardware()const{return kind>=Reactions::Plug && kind<=Reactions::Cooling;}
+    bool coversSky()const{return kind==Reactions::Letter || hardware() || spin() || coffee() || wave() ||
         (spill() && span(525,2700)) || (song() && ms>=300);}
 
-    void paint(const pixel::Palette& palette,auto& plot)const{
+    void paint(const pixel::Palette& palette,auto& plot,coat::Kind look=coat::Theme)const{
         const auto bg=palette.background,white=palette.text,rim=palette.secondary,
                    mid=palette.border,dim=palette.divider;
         const auto eye=palette.accent[0],honey=palette.accent[1],
                    sky=palette.accent[2],rose=palette.accent[3];
         const unsigned gold=palette.highlight(0xffcd77),pink=palette.highlight(0xff9693);
-        const unsigned iris=palette.highlight(eye);
+        const unsigned iris=coat::eyes(look,palette.highlight(eye));
         auto dot=[&](int x,int y,unsigned c){
             if(unsigned(x)<46 && unsigned(y)<17)plot(x,y,c);
         };
@@ -55,6 +56,19 @@ struct ReactionArt {
         enum { Smile,Line,Open,Yawning,Spout,Chirp } mouth=Smile;
         bool blush=false;
         double lift=0;
+        // Crouch under a toy that slides over the ears. Eyes lag the first drop.
+        int toyX=0,toyY=0;
+        if(kind==Reactions::Letter){
+            double crouch=ramp(0,300)-ramp(2775,3375);
+            x-=round(4*crouch);y+=round(3*crouch);
+            toyX=25-round(15*ramp(675,1125))+round(27*ramp(1500,2175));
+            toyY=-7+round(7*ramp(0,300)+ramp(300,450)-ramp(450,600)-9*ramp(2550,2925));
+            if(span(225,3000)){
+                dx=toyX<21?-2:toyX>29?2:0;dy=-2;mouth=Open;
+                ear=dx<0?1:dx>0?2:0;
+            }
+            if(span(3000,3375)){eyes=Happy;blush=true;}
+        }
         if(fast){
             int tap=int(ms)/(ms<360?180:100);
             paw=ms<1800?(tap%2?1:-1):ms>1930?1:0;
@@ -146,6 +160,7 @@ struct ReactionArt {
             default:break;
             }
         }
+        const unsigned outline=coat::outline(look,rim);
         auto pen=[&](int a,int b,unsigned c){dot(x+a,y+b,c);};
         auto mark=[&](int a,int b,unsigned c,const char* s){stamp(x+a,y+b,c,s);};
         constexpr int edge[]={4,4,4,4,4,3,3,3,3,3,3,4,5,7,9};
@@ -153,18 +168,19 @@ struct ReactionArt {
         for(int side:{0,1}){
             auto p=[&](int a,int b,unsigned c){pen(side?26-a:a,b,c);};
             bool fold=(ear & (1<<side))!=0;
-            for(int b=fold?2:0;b<5;b++){p(4,b,rim);p(5+b,b,rim);}
-            if(fold){p(5,2,rim);p(6,2,rim);p(3,3,rim);}
+            for(int b=fold?2:0;b<5;b++){p(4,b,outline);p(5+b,b,outline);}
+            if(fold){p(5,2,outline);p(6,2,outline);p(3,3,outline);}
             p(5,3,mid);
-            for(int b=5;b<15;b++)p(edge[b],b,rim);
-            p(6,13,rim);p(8,14,rim);
+            for(int b=5;b<15;b++)p(edge[b],b,outline);
+            p(6,13,outline);p(8,14,outline);
             for(int a=0;a<3;a++){p(a,8,mid);p(a,11-(a==2),mid);}
         }
-        mark(9,4,rim,"#########");mark(9,14,rim,"#########");
+        mark(9,4,outline,"#########");mark(9,14,outline,"#########");
+        coat::paint(look,pen);
         for(int a:{6,16}){
             if(eyes==Happy)mark(a,7,iris,".###./#...#");
-            else if(eyes==Shut)mark(a,9,eye,"#####");
-            else if(eyes==Sleepy)mark(a,8,eye,"#####/.###.");
+            else if(eyes==Shut)mark(a,9,coat::eyes(look,eye),"#####");
+            else if(eyes==Sleepy)mark(a,8,coat::eyes(look,eye),"#####/.###.");
             else if(eyes==Spiral)mark(a,6,honey,t%3?"#####/#...#/#.#.#/#.###/##...":"...##/###.#/#.#.#/#...#/#####");
             else if(eyes==Heart)heart(x+a,y+5);
             else if(eyes==Focused)mark(a,6,iris,a==6?"##.../..##./...##/.###.":"...##/.##../##.../.###.");
@@ -174,14 +190,14 @@ struct ReactionArt {
             }
         }
         if(blush){mark(5,10,pink,"##");mark(20,10,pink,"##");}
-        if(mouth==Line)mark(12,11,eye,"###");
+        if(mouth==Line)mark(12,11,coat::mouth(look,eye),"###");
         if(mouth==Spout)mark(9,10,bits,".####./#....#/#....#/.####.");
         if(mouth==Chirp){
             mark(11,10,pink,".###./#...#/#...#/.###.");
             mark(12,12,white,"###");
         }
-        if(mouth==Smile)mark(10,11,eye,"#..#..#/.##.##.");
-        if(mouth==Open)mark(12,10,honey,"###/#.#/###");
+        if(mouth==Smile)mark(10,11,coat::mouth(look,eye),"#..#..#/.##.##.");
+        if(mouth==Open)mark(12,10,coat::mouth(look,honey),"###/#.#/###");
         if(mouth==Yawning){mark(11,10,pink,".###./#...#/#...#/.###.");mark(12,12,rose,"###");}
 
         auto pad=[&](int u,int v,unsigned c,bool beans=false){
@@ -191,6 +207,17 @@ struct ReactionArt {
             if(beans)stamp(u+1,v+2,pink,"#.#.#/.###.");
             else stamp(u+2,v+3,c,"#.#");
         };
+        if(kind==Reactions::Letter){
+            // Decorative C/A/T tiles only. No key codes or input text enter the renderer.
+            constexpr const char* letters[]={"###/#../#../#../###",".#./#.#/###/#.#/#.#","###/.#./.#./.#./.#."};
+            if(toyY>-7){
+                box(toyX,toyY,7,7,gold);
+                box(toyX,toyY,7,1,white);
+                stamp(toyX+2,toyY+1,bg,letters[block%3]);
+            }
+            if(span(2175,2925))pad(37,16-round(9*(ramp(2175,2475)-ramp(2625,2925))),rim,true);
+            if(span(2475,2850))sparkle(35,5,gold,true);
+        }
         if(prop){
             switch(kind){
             case Reactions::Plug:

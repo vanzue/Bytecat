@@ -7,10 +7,10 @@ if not exist obj mkdir obj
 if /i "%~1"=="Preview" goto preview
 if /i not "%~1"=="Host" goto usage
 set "TARGET=x64"
-set "HOST_EXE=build\Bytecat-0.21.3.exe"
+set "HOST_EXE=build\Bytecat-0.23.0.exe"
 if /i "%~2"=="arm64" (
  set "TARGET=arm64"
- set "HOST_EXE=build\Bytecat-0.21.3-arm64.exe"
+ set "HOST_EXE=build\Bytecat-0.23.0-arm64.exe"
 )
 if /i "%VSCMD_ARG_TGT_ARCH%"=="%TARGET%" goto compile
 for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set "TOOLS_ROOT=%%i"

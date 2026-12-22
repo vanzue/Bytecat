@@ -6,7 +6,7 @@
 // All timestamps are monotonic milliseconds. Only the local hour uses wall time.
 struct Reactions {
     enum Kind { Fast, Stretch, Stars, Yawn, Coffee, Wave, RamSpill, VramSpill, Sing,
-                Plug, Unplug, LowBattery, Offline, Online, Moving, FullDisk, Cooling, Count, None=Count };
+                Plug, Unplug, LowBattery, Offline, Online, Moving, FullDisk, Cooling, Letter, Count, None=Count };
     struct Scene { const wchar_t* name; unsigned duration,cooldown; };
     static constexpr Scene scenes[Count]={
         {L"Fast Paws",2400,20000}, {L"Big Stretch",3000,120000},
@@ -17,11 +17,12 @@ struct Reactions {
         {L"Plugged In",2850,12000}, {L"Unplugged",2475,12000},
         {L"Low Battery",3450,300000}, {L"Lost Connection",3150,30000},
         {L"Back Online",2550,30000}, {L"Moving Blocks",3600,90000},
-        {L"Out of Space",3450,600000}, {L"Cooling Off",3900,120000}
+        {L"Out of Space",3450,600000}, {L"Cooling Off",3900,120000},
+        {L"Letter Block",3600,180000}
     };
     struct Frame {
         Kind kind=None;
-        unsigned ms=0;
+        unsigned ms=0,block=0;
         bool operator==(const Frame&)const=default;
     };
     static Frame frame(Kind k,ULONGLONG elapsed){
@@ -38,6 +39,9 @@ struct Reactions {
         }
     };
     Pulses<12> taps;
+    Pulses<4> phrase;
+    bool letterDue=false;
+    unsigned block=2; // Advance to C on the first live toy, then A and T.
     Pulses<4> turns;
     int direction=0,extreme=0;
     ULONGLONG lastMove=0,lastTap=0;
@@ -46,12 +50,18 @@ struct Reactions {
     ULONGLONG ready[Count]{};
     bool ramHigh=false,vramHigh=false,pressureNow=false,playingBefore=false;
     Kind current=None;
-    Frame pose(ULONGLONG now)const{return frame(current,now-start);}
+    Frame pose(ULONGLONG now)const{
+        auto result=frame(current,now-start);
+        if(result.kind==Letter)result.block=block;
+        return result;
+    }
     static bool overflow(Kind k){return k==RamSpill || k==VramSpill;}
     bool play(Kind k,ULONGLONG now){
         auto showing=pose(now).kind;
         if(!enabled || now<ready[k])return false;
-        if(showing!=None && showing!=Sing && (!overflow(k) || overflow(showing)))return false;
+        // Decorations yield to real status changes, not the periodic singing check.
+        if(showing==Letter && k==Sing)return false;
+        if(showing!=None && showing!=Sing && showing!=Letter && (!overflow(k) || overflow(showing)))return false;
         current=k;start=now;ready[k]=now+scenes[k].cooldown;
         return true;
     }
@@ -137,8 +147,8 @@ struct Reactions {
     void configure(bool live,bool mouse,bool keys,bool preview=false){
         enabled=live;
         if(!live || !keys){
-            taps={};lastTap=0;stretchDue=false;
-            if(current==Fast || current==Stretch)current=None;
+            taps={};phrase={};lastTap=0;stretchDue=letterDue=false;
+            if(current==Fast || current==Stretch || current==Letter)current=None;
         }
         if(!live || !mouse){
             turns={};direction=extreme=0;lastMove=0;
@@ -152,6 +162,7 @@ struct Reactions {
     void tap(ULONGLONG now){
         if(!enabled)return;
         lastTap=now;
+        if(phrase.push(now,2000))letterDue=true;
         if(taps.push(now,2000)){
             stretchDue=true;
             play(Fast,now);
@@ -170,7 +181,7 @@ struct Reactions {
     }
     void sample(ULONGLONG now,unsigned hour,DWORD idle){
         if(!enabled)return;
-        if(lastTap && now-lastTap>2000)taps={};
+        if(lastTap && now-lastTap>2000){taps={};phrase={};}
         if(lastMove && now-lastMove>1500){
             turns={};direction=extreme=0;lastMove=0;
         }
@@ -184,6 +195,12 @@ struct Reactions {
             current=None;
             play(Wave,now);
         }
+        // One opportunity per pause. Don't replay a missed toy after a warning or sleep.
+        bool toy=letterDue && lastTap && now-lastTap>=3000;
+        if(toy){
+            letterDue=false;
+            toy=!stretchDue && now-lastTap<5000 && !pressureNow;
+        }
         if(lastTap && now-lastTap>=8000){
             if(stretchDue && now-lastTap<12000)play(Stretch,now);
             stretchDue=false;lastTap=0;
@@ -191,5 +208,6 @@ struct Reactions {
         if(idle>=60000)return;
         if(active>=3000000 && idle>=3000 && play(Coffee,now))active=0;
         if(active>=1200000 && (hour>=23 || hour<5))play(Yawn,now);
+        if(toy && pose(now).kind==None && play(Letter,now))block=(block+1)%3;
     }
 };

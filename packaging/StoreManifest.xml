@@ -5,7 +5,7 @@
  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
  IgnorableNamespaces="uap uap7 desktop rescap">
-  <Identity Name="Bytecat.LocalPreview" Publisher="CN=Bytecat.LocalPreview" Version="1.21.3.0" ProcessorArchitecture="x64" />
+  <Identity Name="Bytecat.LocalPreview" Publisher="CN=Bytecat.LocalPreview" Version="1.23.0.0" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>Bytecat</DisplayName>
     <PublisherDisplayName>Local preview</PublisherDisplayName>
@@ -17,7 +17,7 @@
   <Resources><Resource Language="en-US" /></Resources>
   <Applications>
     <Application Id="Bytecat" Executable="Bytecat.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="Bytecat" Description="Desktop system monitor with a pixel cat"
+      <uap:VisualElements DisplayName="Bytecat" Description="A pixel cat for your desktop, with PC stats one click away."
         Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png" BackgroundColor="transparent"/>
       <Extensions>
         <desktop:Extension Category="windows.startupTask" Executable="Bytecat.exe" EntryPoint="Windows.FullTrustApplication">

@@ -4,19 +4,19 @@
 102 RCDATA "Bytecat.msi"
 #define TITLE "Bytecat Setup"
 #ifdef PACKAGE_ARM64
-#define BINARY "Bytecat-Setup-0.21.3-arm64.exe"
+#define BINARY "Bytecat-Setup-0.23.0-arm64.exe"
 #else
-#define BINARY "Bytecat-Setup-0.21.3-x64.exe"
+#define BINARY "Bytecat-Setup-0.23.0-x64.exe"
 #endif
 #else
 101 ICON "Bytecat.ico"
-#define TITLE "Bytecat Desktop Monitor"
+#define TITLE "Bytecat Companion"
 #define BINARY "Bytecat.exe"
 #endif
 LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
 1 VERSIONINFO
-FILEVERSION 0,21,3,0
-PRODUCTVERSION 0,21,3,0
+FILEVERSION 0,23,0,0
+PRODUCTVERSION 0,23,0,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -26,11 +26,11 @@ BEGIN
   BEGIN
    VALUE "CompanyName", "Bytecat\0"
    VALUE "FileDescription", TITLE "\0"
-   VALUE "FileVersion", "0.21.3.0\0"
+   VALUE "FileVersion", "0.23.0.0\0"
    VALUE "InternalName", BINARY "\0"
    VALUE "OriginalFilename", BINARY "\0"
    VALUE "ProductName", "Bytecat\0"
-   VALUE "ProductVersion", "0.21.3\0"
+   VALUE "ProductVersion", "0.23.0\0"
   END
  END
  BLOCK "VarFileInfo"

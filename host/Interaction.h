@@ -1,14 +1,56 @@
 ﻿#pragma once
 #include <algorithm>
 #include <cmath>
+#include <random>
+#include <string_view>
 #include "Reactions.h"
 
-// No input payloads or pointer paths. Reaction timing stays in memory.
+// Raw input contributes timing only. Literal glyphs come exclusively from
+// Bytecat's focused typing pad; no global key payloads are inspected.
 struct Interaction {
     struct Gesture {
         int dx=0,dy=0,paw=0;
+        // One Unicode scalar per 75 ms column, newest on the right.
+        std::array<char32_t,7> letters{};
         bool operator==(const Gesture&)const=default;
     };
+    static constexpr int typedMode=3;
+    static constexpr unsigned step=75,lifetime=7*step;
+    static constexpr std::string_view alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-*/=?&@#$%";
+    struct Flight { ULONGLONG start=0; char32_t glyph=0; };
+    std::array<Flight,7> flights{};
+    int letterMode=1;
+    ULONGLONG burstStart=0;
+    std::minstd_rand generator{unsigned(GetTickCount64())^GetCurrentProcessId()};
+    void clearLetters(){flights={};shown.letters={};burstStart=0;}
+    void setLetters(int mode){
+        if(mode!=letterMode){clearLetters();letterMode=mode;}
+    }
+    void pushGlyph(char32_t glyph,ULONGLONG now){
+        // A fast burst or one IME commit can deliver several glyphs in a tick.
+        // Move older glyphs left instead of queueing a replay of the text.
+        Flight newest{now,glyph};
+        for(auto& f:flights){
+            std::swap(f,newest);
+            if(!newest.start || f.start<=step)break;
+            newest.start=std::min(newest.start,f.start-step);
+        }
+    }
+    void fly(ULONGLONG now){
+        if(!letterMode || letterMode==typedMode)return;
+        if(letterMode==1){
+            if(!burstStart || now-burstStart>=30000)burstStart=now;
+            if(now-burstStart>=3000)return;
+        }
+        char32_t glyph;
+        do glyph=alphabet[generator()%alphabet.size()];while(glyph==flights.front().glyph);
+        pushGlyph(glyph,now);
+    }
+    void typed(char32_t glyph,ULONGLONG now){
+        if(letterMode!=typedMode || preview || glyph<33 || glyph==127 || glyph>0x10ffff ||
+            (glyph>=0xd800 && glyph<=0xdfff))return;
+        pushGlyph(glyph,now);
+    }
     POINT prev{};
     bool tracking=false, keyboard=false, baseline=false;
     int dx=0,dy=0,side=-1;
@@ -19,11 +61,11 @@ struct Interaction {
     Reactions::Frame shownReaction{};
     static constexpr UINT_PTR timer=9;
     void clear(){
-        baseline=false;dx=dy=0;moveAt=tapAt=0;shown={};
+        baseline=false;dx=dy=0;moveAt=tapAt=0;shown={};clearLetters();
     }
     bool ticking=false;
     void schedule(HWND w){
-        bool needed=tracking || keyboard || preview || shownReaction.kind!=Reactions::None;
+        bool needed=tracking || keyboard || preview || flights.front().start || shownReaction.kind!=Reactions::None;
         if(needed==ticking)return;
         if(needed)ticking=SetTimer(w,timer,75,nullptr)!=0;
         else {KillTimer(w,timer);ticking=false;}
@@ -38,7 +80,7 @@ struct Interaction {
         if(tracking!=mouse){
             tracking=mouse;baseline=false;moveAt=0;prev={};
         }
-        if(!keys)tapAt=0;
+        if(!keys){tapAt=0;clearLetters();}
         reactions.configure(liveReactions,mouse,keys,demo);
         shownReaction=reactions.pose(GetTickCount64());
         if(!mouse && !keys)clear();
@@ -58,6 +100,7 @@ struct Interaction {
     bool tap(ULONGLONG now){
         if(tapAt && now-tapAt<110)return false;
         side=-side;tapAt=now;
+        fly(now);
         reactions.tap(now);
         return true;
     }
@@ -74,9 +117,26 @@ struct Interaction {
         return {};
     }
     Gesture pose(ULONGLONG now) const {
-        if(preview && now>=preview && now-preview<demoMs)return example(unsigned(now-preview));
+        if(preview && now>=preview && now-preview<demoMs){
+            unsigned t=unsigned(now-preview);
+            auto g=example(t);
+            if(letterMode && letterMode!=typedMode && t>=4000 && t<7600){
+                std::minstd_rand demo{unsigned(preview)};
+                for(unsigned n=0;n<18;n++){
+                    unsigned pulse=n<4?4000+n*300:5200+(n-4)*150;
+                    char32_t glyph=alphabet[demo()%alphabet.size()];
+                    if(pulse<=t && t-pulse<lifetime)g.letters[(t-pulse)/step]=glyph;
+                }
+            }
+            return g;
+        }
         Gesture g;
         if(tapAt && now-tapAt<260){g.paw=side;g.dy=1;}
+        for(const auto& f:flights){
+            if(!f.start || now<f.start)continue;
+            auto phase=(now-f.start)/step;
+            if(phase<g.letters.size())g.letters[size_t(phase)]=f.glyph;
+        }
         if(moveAt && now-moveAt<600){
             g.dx=dx*(now-moveAt<430?2:1);
             g.dy=dy;
@@ -92,6 +152,7 @@ struct Interaction {
         refresh(w,now);
     }
     void refresh(HWND w,ULONGLONG now){
+        for(auto& f:flights)if(f.start && now>=f.start && now-f.start>=lifetime)f={};
         auto next=pose(now);
         auto reaction=reactions.pose(now);
         if(next!=shown || reaction!=shownReaction){

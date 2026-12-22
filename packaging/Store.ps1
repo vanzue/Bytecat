@@ -1,4 +1,4 @@
-# Build from the two verified 0.21.3 GitHub release payloads, without repacking the EXE installers.
+# Pinned to the two verified 0.23.0 installer payloads. Recheck both pins if the candidate changes.
 [CmdletBinding(DefaultParameterSetName='Store')]
 param(
     [Parameter(Mandatory,ParameterSetName='Preview')][switch]$Preview,
@@ -18,7 +18,7 @@ try {
     }elseif($IdentityName -eq 'Bytecat.LocalPreview' -or $Publisher -notlike 'CN=*'){
         throw 'Use the exact Partner Center product identity.'
     }
-    $version='1.21.3.0'
+    $version='1.23.0.0'
     $sdk=Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\makeappx.exe" |
         Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
     if(!$sdk){throw 'Install the Windows SDK with MakeAppx.'}
@@ -31,13 +31,13 @@ try {
     & "$work\StoreIcons.exe" $art
     if($LASTEXITCODE){throw 'Asset generation failed'}
     $hashes=@{
-        x64='6C7F7EC9428D549B995EF3E06BBEE1AEAF8FC3E5461FAF30B4DAE3D0D210F2A3'
-        arm64='627A570A9F3651EC09AC09560B4125C9258DFA9182E0E24D02AF50EBE96443ED'
+        x64='70B5B9363460B4C8048145FC3DBAD35961E4A9AFFCD65D255AE547E05207CC9A'
+        arm64='DF4D3DAA33DE539935014D02649FE1DE036D6F9149C4A3C4318241FCECF87933'
     }
     $packages=New-Item -Path "$work\packages" -ItemType Directory
     foreach($arch in 'x64','arm64'){
         $suffix=if($arch -eq 'arm64'){'-arm64'}else{''}
-        $exe="build\Bytecat-0.21.3$suffix.exe"
+        $exe="build\Bytecat-0.23.0$suffix.exe"
         if((Get-FileHash -LiteralPath $exe).Hash -ne $hashes[$arch]){
             throw "Unexpected $arch binary. Use the verified release payload."
         }

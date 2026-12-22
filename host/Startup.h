@@ -3,7 +3,7 @@
 #pragma comment(lib,"advapi32.lib")
 
 // The installer owns the default and uninstall cleanup. The widget only
-// writes in response to an explicit tray selection.
+// writes in response to an explicit change in Settings.
 struct Startup {
     static constexpr auto runKey=L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 #ifdef _M_ARM64

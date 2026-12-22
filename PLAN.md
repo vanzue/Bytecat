@@ -4,7 +4,15 @@
 
 ## Product goal
 
-Keep CPU, memory, graphics, and network activity readable at a glance while the user works in another app. The widget should stay quiet, use little memory, and leave keyboard focus alone. Labels, shapes, and position should communicate the readings even without color.
+Make Bytecat a small, familiar companion that reacts to your day and shows how your PC feels. Lead with a moment people can recognize (shared typing, coffee at a pause, a welcome after time away). Keep the monitor useful and legible without color. Stay quiet, local, lightweight, and out of the way.
+
+## 0.23.0 · A cat first, data when wanted
+
+The [native companion](docs/Guide.md#desktop-companion) starts as a small transparent cat. The tray icon expands or collapses the performance panel, preserving monitor configuration. Window Seat remains an optional scene. All three views use the same seeded identity and memory record. No onboarding window, character picker, account or external service.
+
+[Companion design](docs/Companion-Design.md) · [Launch strategy and channel copy](docs/Launch.md) · [0.23.0 release notes](docs/Release-0.23.0.md) · [Test checklist](tests/Acceptance.md)
+
+Check whether people recognize the same cat through behavior, discover the chart toggle, and find the cat unobtrusive during real work. This build is local; the published installer links still point to 0.21.3.
 
 ## Current release
 
@@ -30,6 +38,6 @@ The original 320 × 204 DIP prototype explored a draggable two-column layout. Th
 These are design candidates. They carry no release date.
 
 - **Presentation and power.** Evaluate full-screen hiding, lock-screen suspension, and a desktop-pinned mode. Compare the current layered window with D3D11, DXGI, and DirectComposition for transparency, power use, text clarity, and recovery after device loss.
-- **Appearance and settings.** Explore a light theme and system theme matching. If the tray menu becomes too crowded, consider an on-demand C# and WinUI 3 settings app. The original design proposed versioned JSON, atomic writes by the host, and a same-user named pipe with bounded messages and version checks.
-- **Microsoft Store.** Evaluate MSIX packaging, accessibility, clean upgrades, store artwork, publisher identity, and pricing before submission.
-- **Other desktop tools.** A local task list could use SQLite, custom drawing, and native text input. A standalone companion could use WIC sprites and on-demand animation. Keep the monitor independent until another tool has a clear need for shared infrastructure.
+- **Appearance and settings.** The local preview now uses one on-demand Win32 Settings window and a smaller tray menu. Test the page at different display scales before considering additional controls.
+- **Microsoft Store.** Verify the release MSIX with the actual Partner Center identity and test clean installation, upgrades, accessibility and startup behavior before submitting. Only promote the update on Store once it is available there.
+- **Other desktop tools.** Defer a separate task list or standalone pet. First test whether one companion can move between a tiny view and a useful system monitor.

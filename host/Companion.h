@@ -1,6 +1,7 @@
 #pragma once
 #include "Interaction.h"
 #include "ReactionArt.h"
+#include "Personality.h"
 #include <algorithm>
 #include <array>
 
@@ -12,7 +13,10 @@ struct Companion {
     static constexpr unsigned sceneMs=2000, previewMs=Count*sceneMs;
     Interaction activity;
     Reactions::Kind previewKind=Reactions::None;
+    static constexpr unsigned movesDemo=2+Reactions::Count;
+    bool previewMoves=false;
     unsigned demoDuration()const{
+        if(previewMoves)return pet::Moves::previewMs;
         return previewKind==Reactions::None?previewMs:Reactions::scenes[previewKind].duration;
     }
     Reactions::Frame reaction(ULONGLONG now)const{
@@ -73,7 +77,7 @@ struct Companion {
         if(now+1000>=twitchAt && now<twitchAt){twitchAt=now;SetTimer(w,8,255,nullptr);}
     }
     Pose pose(ULONGLONG now) const {
-        if(demo && previewKind==Reactions::None && now>=demo && now-demo<previewMs){
+        if(demo && !previewMoves && previewKind==Reactions::None && now>=demo && now-demo<previewMs){
             unsigned t=unsigned(now-demo),step=t/sceneMs,ms=t%sceneMs;
             constexpr Sky sceneSky[]={Dawn,Day,Day,Sunset,Sunset,Night,Night,Dawn};
             return {Mood(step),sceneSky[step],ms/400,ms>=1300 && ms<1450,ms>=400 && ms<700};
@@ -83,7 +87,16 @@ struct Companion {
     }
     // Co-ordinates in a 46 x 17 pixel header. The cat occupies the right 27 columns.
     static void paint(Pose pose,int mode,auto dot,Interaction::Gesture action={},
-                      const pixel::Palette& colors=pixel::terminal,Reactions::Frame frame={}){
+                      const pixel::Palette& colors=pixel::terminal,Reactions::Frame frame={},
+                      coat::Kind look=coat::Theme){
+        bool flying=false;
+        if(mode<2 && frame.kind==Reactions::None){
+            for(int i=0;i<7;i++)if(action.letters[i]){
+                flying=true;
+                if(!action.dx){action.dx=i==0?1:i<3?0:-1;action.dy=-1;}
+                break;
+            }
+        }
         bool reacting=action.dx || action.dy || action.paw;
         if(reacting)pose.mood=Alert;
         auto [m,s,t,blink,flick]=pose;
@@ -98,8 +111,8 @@ struct Companion {
                 ++col;
             }
         };
-        ReactionArt art{frame.kind,frame.ms};
-        if(mode!=1 && (mode==2 || !art.coversSky())){
+        ReactionArt art{frame.kind,frame.ms,frame.block};
+        if(!flying && mode!=1 && (mode==2 || !art.coversSky())){
             int x=mode==2?33:0;
             if(s==Day){
                 stamp(x,3,gold,".....#...../.#.......#./...#####.../..#.....#../..#.....#../#.#.....#.#/..#.....#../..#.....#../...#####.../.#.......#./.....#.....");
@@ -115,14 +128,17 @@ struct Companion {
         }
         if(mode==2)return;
         if(frame.kind!=Reactions::None){
-            art.paint(colors,dot);
+            art.paint(colors,dot,look);
             return;
         }
         const bool nap=m==Asleep;
         const bool tilt=(m==Curious || m==Welcome);
-        int x=19,y=action.paw?0:nap?2:(m==Proud || m==Welcome) && t%3==1?0:1;
-        const unsigned rim=nap?colors.border:m==Hot && !colors.spot?gold:colors.secondary;
-        auto pen=[&](int a,int b,unsigned color){dot(x+a,y+b,color);};
+        int x=19,y=flying?2:action.paw?0:nap?2:(m==Proud || m==Welcome) && t%3==1?0:1;
+        const unsigned rim=coat::outline(look,nap?colors.border:m==Hot && !colors.spot?gold:colors.secondary);
+        // Tuck the ears below the letter lane. Keep every pose in 46 × 17.
+        auto pen=[&](int a,int b,unsigned color){
+            if(!flying || b>=3)dot(x+a,y+b,color);
+        };
         auto mark=[&](int a,int b,unsigned color,const char* pattern){stamp(x+a,y+b,color,pattern);};
         // Fill the silhouette behind the eyes for contrast over light wallpapers.
         constexpr int left[]={4,4,4,4,4,3,3,3,3,3,3,4,5,7,9};
@@ -139,6 +155,7 @@ struct Companion {
             }
             if(ear){sideDot(5,1,rim);sideDot(6,1,rim);}
             sideDot(5,3,colors.divider);
+            if(flying){sideDot(5,3,rim);sideDot(6,3,rim);}
             for(int row=5;row<=14;row++)sideDot(left[row],row,rim);
             sideDot(6,13,rim);sideDot(8,14,rim);
             for(int a=0;a<3;a++){
@@ -147,7 +164,9 @@ struct Companion {
         }
         mark(9,4,rim,"#########");
         mark(9,14,rim,"#########");
-        unsigned eye=m==Hot?gold:m==Drowsy || nap?ice:colors.highlight(mint);
+        coat::paint(look,pen);
+        const unsigned eye=coat::eyes(look,m==Hot?gold:m==Drowsy || nap?ice:colors.highlight(mint));
+        const unsigned lip=coat::mouth(look,mint);
         for(int a:{6,16}){
             bool right=a==16;
             if(nap || (blink && m!=Welcome))mark(a,9,eye,"#####");
@@ -167,26 +186,27 @@ struct Companion {
             }
         }
         if(action.paw){
-            mark(12,11,mint,"###");
-            mark(1,15,colors.border,"#########################");
-            for(int k=2;k<26;k+=3)pen(k,14,colors.divider);
+            mark(12,11,lip,"###");
+            int keyboardY=flying?13:15;
+            mark(1,keyboardY,colors.border,"#########################");
+            for(int k=2;k<26;k+=3)pen(k,keyboardY-1,colors.divider);
             for(int side:{-1,1}){
-                int px=side<0?4:16;
-                int py=side==action.paw?12:10;
+                int px=flying?(side<0?1:19):(side<0?4:16);
+                int py=keyboardY-(side==action.paw?3:5);
                 for(int col=0;col<7;col++)for(int row=0;row<5;row++)pen(px+col,py+row,colors.background);
-                mark(px,py,side==action.paw?mint:rim,"..###../.#...#./#.....#/#.#.#.#/.#####.");
-                if(side==action.paw)mark(side<0?0:24,11,gold,".#./#.#");
+                mark(px,py,side==action.paw?mint:colors.secondary,"..###../.#...#./#.....#/#.#.#.#/.#####.");
+                if(side==action.paw)mark(side<0?0:24,keyboardY-4,gold,".#./#.#");
             }
         }else if(m==Hot){
-            mark(12,10,peach,"###/#.#/###");
+            mark(12,10,coat::mouth(look,peach),"###/#.#/###");
             mark(24,2,ice,".#./.#./###/###/.#.");
-        }else if(m==Focus)mark(12,11,mint,"###");
-        else if(m==Curious)mark(12,10,mint,"###/#.#/###");
+        }else if(m==Focus)mark(12,11,lip,"###");
+        else if(m==Curious)mark(12,10,lip,"###/#.#/###");
         else if(nap || m==Drowsy){
-            mark(12,11,ice,".#./#.#");
+            mark(12,11,coat::mouth(look,ice),".#./#.#");
             if(nap)mark(-5,3-int(t%3),ice,"####/...#/..#./.#../####");
         }else{
-            mark(10,11,mint,"#..#..#/.##.##.");
+            mark(10,11,lip,"#..#..#/.##.##.");
             if(m==Proud || m==Welcome){
                 mark(5,10,peach,"##");mark(20,10,peach,"##");
                 if(m==Proud)mark(-5,3,mint,t%2?".#./###/.#.":".../.#.");

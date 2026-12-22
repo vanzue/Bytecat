@@ -5,6 +5,8 @@
 #include <vector>
 #include <shellscalingapi.h>
 #include "Pixel.h"
+#include "CatCoat.h"
+#include "Backdrop.h"
 
 struct Placement {
     static constexpr UINT recheck=WM_APP+6;
@@ -29,15 +31,23 @@ struct Placement {
     int gpuMisses=0, vramMisses=0;
     bool compact=false;
     int theme=0;
+    backdrop::Kind sceneBackground=backdrop::Lamplight;
     static constexpr int themeCount=int(std::size(pixel::themes));
     static constexpr int header=48,footer=40;
     int compactCharts=0;
     bool gpuTemperature=true;
     bool showAvailable=false;
-    int designWidth() const {return compact?272:320;}
+    enum View { Monitor,WindowSeat,Mini };
+    int view=Mini;
+    int toggleData()const{return view==Monitor?Mini:Monitor;}
+    bool roomPass=false;
+    bool& clickThrough(){return view==Monitor?pass:roomPass;}
+    int companionMode()const{return view==Monitor?companion:0;}
+    int designWidth() const {return view==WindowSeat?312:view==Mini?144:compact?272:320;}
     bool chart(int index) const {return !compact || (compactCharts & (1<<index));}
     int rowHeight(int index) const {return index==Disk && rates()?(compact?36:48):chart(index)?56:36;}
     int designHeight() const {
+        if(view!=Monitor)return view==WindowSeat?184:141;
         int h=header+footerHeight();
         for(int j=0;j<=Disk;j++)if(visibleRow(j))h+=rowHeight(j);
         return h;
@@ -56,8 +66,18 @@ struct Placement {
     }
     static constexpr int sizes[]={5,6,7,8,10,12}; // eighths of the design size
     static constexpr int margins[]={0,8,16,24,32};
-    static constexpr int levels[]={65,82,92,100};
-    int companion=0, corner=1, scale=6, margin=16, opacity=82;
+    int companion=0, corner=1, scale=6, margin=16;
+    // Keep the original monitor background key and independent scene values.
+    int opacity=82,catOpacity=100,seatOpacity=100;
+    int& currentOpacity(){return view==Monitor?opacity:view==Mini?catOpacity:seatOpacity;}
+    void saveOpacity(const std::wstring& path)const{
+        if(path.empty())return;
+        auto write=[&](const wchar_t* key,int percent){
+            WritePrivateProfileStringW(L"Window",key,std::to_wstring(percent).c_str(),path.c_str());
+        };
+        write(L"Opacity",opacity);write(L"CatOpacity",catOpacity);write(L"SeatOpacity",seatOpacity);
+    }
+    int letterMode=1; // Off / Random bursts / Random / Typed here
     bool pinned=true, pass=true, follow=true, typing=true, reactions=true, sing=true;
     std::wstring device; // Empty follows the primary display.
 
@@ -116,10 +136,22 @@ struct Placement {
             return def;
         };
         companion=valid(read(L"Companion",0),std::array{0,1,2,3},0);
+        // Older builds had no PetView. Keep Sky Only / Off in Monitor so an
+        // upgrade does not silently resume pointer, keyboard or media reactions.
+        const int fallbackView=companion>=2?Monitor:Mini;
+        view=valid(read(L"PetView",fallbackView),std::array{0,1,2},fallbackView);
+        roomPass=read(L"PetThrough",0)==1;
         corner=valid(read(L"Corner",1),std::array{0,1,2,3},1);
         scale=valid(read(L"ScaleEighths",6),sizes,6);
         margin=valid(read(L"Margin",16),margins,16);
-        opacity=valid(read(L"Opacity",82),levels,82);
+        auto percent=[&](const wchar_t* key,int fallback){
+            int v=read(key,fallback);return v>=0 && v<=100?v:fallback;
+        };
+        opacity=percent(L"Opacity",82);
+        catOpacity=percent(L"CatOpacity",100);
+        seatOpacity=percent(L"SeatOpacity",100);
+        int sceneId=read(L"SeatBackground",backdrop::Lamplight);
+        sceneBackground=sceneId>=0 && sceneId<backdrop::Count?backdrop::Kind(sceneId):backdrop::Lamplight;
         theme=read(L"Theme",0);
         if(theme<0 || theme>=themeCount)theme=0;
         compact=read(L"Compact",0)==1;
@@ -129,6 +161,7 @@ struct Placement {
         gpuTemperature=read(L"GpuTemperature",1)!=0;
         follow=read(L"FollowMouse",1)!=0;
         typing=read(L"Typing",1)!=0;
+        letterMode=valid(read(L"FlyingLetters",1),std::array{0,1,2,3},1);
         reactions=read(L"Reactions",1)!=0;
         sing=read(L"Sing",1)!=0;
         pinned=read(L"Pinned",1)!=0;
@@ -143,17 +176,19 @@ struct Placement {
             WritePrivateProfileStringW(L"Window",key,std::to_wstring(v).c_str(),path.c_str());
         };
         write(L"FollowMouse",follow);write(L"Typing",typing);
+        write(L"FlyingLetters",letterMode);
         write(L"Reactions",reactions);
         write(L"Sing",sing);
+        write(L"PetView",view);write(L"PetThrough",roomPass);
         write(L"Companion",companion);
-        write(L"Theme",theme);
+        write(L"Theme",theme);write(L"SeatBackground",sceneBackground);
         write(L"Compact",compact);
         write(L"CompactCharts",compactCharts);
         write(L"Metrics",metrics);
         write(L"ShowAvailableMemory",showAvailable);
         write(L"GpuTemperature",gpuTemperature);
         write(L"Corner",corner);write(L"ScaleEighths",scale);write(L"Margin",margin);
-        write(L"Opacity",opacity);write(L"Pinned",pinned);write(L"ClickThrough",pass);
+        saveOpacity(path);write(L"Pinned",pinned);write(L"ClickThrough",pass);
         WritePrivateProfileStringW(L"Window",L"Display",device.c_str(),path.c_str());
     }
 
@@ -166,6 +201,28 @@ struct Placement {
         auto item=[](HMENU m,int id,const wchar_t* label,bool active){
             if(m)AppendMenuW(m,active?MF_CHECKED:MF_STRING,id,label);
         };
+        if(view==Monitor)monitorOptions(submenu,item);
+        auto m=submenu(L"Position");
+        constexpr const wchar_t* names[]={L"Top Left",L"Top Right",L"Bottom Left",L"Bottom Right"};
+        for(int i=0;i<4;i++)item(m,400+i,names[i],corner==i);
+        m=submenu(L"Display");
+        item(m,500,L"Follow Primary Display",device.empty());
+        bool found=device.empty();
+        int id=501;
+        for(auto& d:list){
+            auto label=d.name+L"   "+std::to_wstring(MulDiv(100,d.dpi,96))+L"%";
+            if(d.primary)label+=L"  (Primary)";
+            item(m,id++,label.c_str(),device==d.name);
+            found|=device==d.name;
+        }
+        if(!found && m)AppendMenuW(m,MF_GRAYED,0,L"Display disconnected. Using primary display.");
+        m=submenu(L"Widget Size");
+        constexpr const wchar_t* labels[]={L"XS    62.5%",L"S      75%",L"M     87.5%",L"L      100%",L"XL    125%",L"XXL  150%"};
+        for(int i=0;i<6;i++)item(m,410+i,labels[i],scale==sizes[i]);
+        m=submenu(L"Screen Margin");
+        for(int i=0;i<5;i++)item(m,420+i,(std::to_wstring(margins[i])+L" DIP").c_str(),margin==margins[i]);
+    }
+    void monitorOptions(auto& submenu,auto& item)const{
         auto m=submenu(L"Theme");
         for(int i=0;i<themeCount;i++)item(m,430+i,pixel::themes[i].name,theme==i);
         m=submenu(L"Layout");
@@ -197,25 +254,6 @@ struct Placement {
                 }
             }
         }
-        m=submenu(L"Position");
-        constexpr const wchar_t* names[]={L"Top Left",L"Top Right",L"Bottom Left",L"Bottom Right"};
-        for(int i=0;i<4;i++)item(m,400+i,names[i],corner==i);
-        m=submenu(L"Display");
-        item(m,500,L"Follow Primary Display",device.empty());
-        bool found=device.empty();
-        int id=501;
-        for(auto& d:list){
-            auto label=d.name+L"   "+std::to_wstring(MulDiv(100,d.dpi,96))+L"%";
-            if(d.primary)label+=L"  (Primary)";
-            item(m,id++,label.c_str(),device==d.name);
-            found|=device==d.name;
-        }
-        if(!found && m)AppendMenuW(m,MF_GRAYED,0,L"Display disconnected. Using primary display.");
-        m=submenu(L"Widget Size");
-        constexpr const wchar_t* labels[]={L"XS    62.5%",L"S      75%",L"M     87.5%",L"L      100%",L"XL    125%",L"XXL  150%"};
-        for(int i=0;i<6;i++)item(m,410+i,labels[i],scale==sizes[i]);
-        m=submenu(L"Screen Margin");
-        for(int i=0;i<5;i++)item(m,420+i,(std::to_wstring(margins[i])+L" DIP").c_str(),margin==margins[i]);
     }
     bool change(int id,const std::vector<Display>& list){
         if(id==2)pinned=!pinned;
@@ -224,7 +262,8 @@ struct Placement {
         else if(id==455)typing=!typing;
         else if(id==456)reactions=!reactions;
         else if(id==457)sing=!sing;
-        else if(id==6)pass=!pass;
+        else if(id>=480 && id<=483)letterMode=id-480;
+        else if(id==6)clickThrough()=!clickThrough();
         else if(id==7){
             Placement defaults;
             defaults.rows=rows;
@@ -247,7 +286,6 @@ struct Placement {
         else if(id==500)device.clear();
         else if(id>=501 && id<600 && size_t(id-501)<list.size())device=list[id-501].name;
         else if(id==3){device.clear();corner=1;}
-        else if(id==165 || id==182 || id==192 || id==200)opacity=id-100;
         else return false;
         return true;
     }
